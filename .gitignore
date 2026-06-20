@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Runtime data — profiles, games, streaks (personal play data; never commit)
+data/
+
+# Local / personal config (each user supplies their own — see README)
+.env
+mobile/server-url.txt
+mobile/capacitor.config.json
+
+# Build outputs and generated copies
+*.apk
+mobile/www/
+
+# Local debug screenshots
+ImagesForDebugging/
+
+# Logs
+*.log

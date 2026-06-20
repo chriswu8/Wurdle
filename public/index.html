@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#121213" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Wurdle</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon.svg" />
+    <script>
+      // Apply the saved theme (or the system default) before first paint — avoids a flash.
+      (function () {
+        try {
+          var t = localStorage.getItem('wurdleTheme');
+          if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+          }
+          document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-theme" class="icon-btn" title="Toggle light / dark" aria-label="Toggle light or dark mode"></button>
+        <button id="btn-menu" class="icon-btn" title="Switch player" aria-label="Switch player">
+          <span id="player-name">Wurdle</span>
+          <span class="chevron">▾</span>
+        </button>
+      </div>
+      <h1 class="logo">WURDLE</h1>
+      <nav class="nav">
+        <button id="nav-game" class="icon-btn" title="Play">🎮</button>
+        <button id="nav-streak" class="icon-btn" title="Streak">🔥</button>
+        <button id="nav-review" class="icon-btn" title="Review words">📖</button>
+        <button id="nav-log" class="icon-btn" title="History">🕘</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- Player setup / switch -->
+      <section id="view-setup" class="view hidden">
+        <div class="panel">
+          <h2>Who's playing?</h2>
+          <div id="profile-list" class="profile-list"></div>
+          <form id="new-profile-form" class="new-profile">
+            <input
+              id="new-profile-name"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              placeholder="New player name"
+            />
+            <button type="submit" class="primary">Add player</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Game -->
+      <section id="view-game" class="view">
+        <div id="turn-status" class="turn-status hidden"></div>
+        <div id="board" class="board" aria-label="Guess grid"></div>
+
+        <div id="result-banner" class="result-banner hidden">
+          <div class="result-top">
+            <p id="result-text"></p>
+            <button id="btn-new-game" class="primary">New game</button>
+          </div>
+          <div id="result-definition" class="result-definition"></div>
+        </div>
+
+        <div id="keyboard" class="keyboard"></div>
+      </section>
+
+      <!-- Streak -->
+      <section id="view-streak" class="view hidden">
+        <h2 class="view-title">Streak</h2>
+        <p class="view-sub">Solve the word to grow your streak. Miss it and it resets.</p>
+        <div id="streak-content"></div>
+      </section>
+
+      <!-- Review -->
+      <section id="view-review" class="view hidden">
+        <h2 class="view-title">Words to learn</h2>
+        <p class="view-sub">Every word you've played, with its meaning and example sentences.</p>
+        <div id="review-list" class="review-list"></div>
+      </section>
+
+      <!-- Log -->
+      <section id="view-log" class="view hidden">
+        <h2 class="view-title">History</h2>
+        <p class="view-sub">What you guessed, and when.</p>
+        <div id="log-list" class="log-list"></div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

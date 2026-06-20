@@ -1,0 +1,593 @@
+'use strict';
+
+/**
+ * Wurdle server.
+ *
+ * Responsibilities:
+ *  - Serve the static front-end (public/).
+ *  - Hold the answer word server-side so it never leaks into the page source,
+ *    and evaluate guesses server-side (returns colour results, not the answer).
+ *  - Persist per-profile state (word pools, play log) to data/state.json.
+ *  - Serve each word's definition + example sentences from the bundled
+ *    5LetterWurdsWithDefinitionsAndExamples.txt (no API key required).
+ *
+ * The playable word pool IS the set of words in the definitions file, so every
+ * word a player gets is guaranteed to have a definition to review afterwards.
+ */
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+
+const PORT = process.env.PORT || 3000;
+const ROOT = __dirname;
+const PUBLIC_DIR = path.join(ROOT, 'public');
+const DATA_DIR = path.join(ROOT, 'data');
+const STATE_FILE = path.join(DATA_DIR, 'state.json');
+const DEFINITIONS_FILE = path.join(ROOT, '5LetterWordsWithLearnerDefinitions.txt');
+const MANDARIN_FILE = path.join(ROOT, '5LetterWordsMandarinTranslationsWithPinyin.txt');
+const WORDLIST_FILE = path.join(ROOT, '5LetterWurds.txt');
+
+const MAX_GUESSES = 6;
+const WORD_LENGTH = 5;
+
+// ---------------------------------------------------------------------------
+// Words + definitions (parsed from the bundled file)
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse the learner-definitions file. Each entry looks like:
+ *
+ *   aback [adverb]
+ *   Surprised or shocked, used mainly in the phrase "taken aback".
+ *   Examples:
+ *   1. She was taken aback by the sudden question.
+ *   2. ...
+ *   3. ...
+ *
+ * i.e. a "word [part of speech]" header, the definition on the next line, then
+ * an "Examples:" line followed by numbered examples; entries are blank-line
+ * separated. Returns { definitions: { word -> {word, partOfSpeech, definition,
+ * examples} }, words: [word, ...] }.
+ */
+function parseDefinitions() {
+  const raw = fs.readFileSync(DEFINITIONS_FILE, 'utf8');
+  const definitions = {};
+  let current = null;
+  let expectDefinition = false;
+
+  const commit = () => {
+    if (current && /^[a-z]{5}$/.test(current.word) && current.definition) {
+      current.examples = current.examples.slice(0, 3);
+      definitions[current.word] = current;
+    }
+  };
+
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const header = line.match(/^([A-Za-z]+)\s+\[([^\]]+)\]$/);
+    if (header) {
+      commit();
+      current = {
+        word: header[1].toLowerCase(),
+        partOfSpeech: header[2].trim(),
+        definition: '',
+        examples: [],
+      };
+      expectDefinition = true;
+    } else if (current && expectDefinition && line && !/^examples:?$/i.test(line)) {
+      // First non-empty line after the "word [pos]" header is the definition.
+      current.definition = line;
+      expectDefinition = false;
+    } else if (current && /^\d+\.\s/.test(line)) {
+      current.examples.push(line.replace(/^\d+\.\s*/, '').trim());
+    }
+  }
+  commit();
+
+  return { definitions, words: Object.keys(definitions) };
+}
+
+/**
+ * Parse the Mandarin-translations file. Each line looks like:
+ *
+ *   abase [动词] 贬低；羞辱 (biǎn dī; xiū rǔ).
+ *
+ * i.e. "word [中文词性] <chinese meanings> (<pinyin>)." — the pinyin is the final
+ * parenthesised group (which may itself contain nested parens, e.g.
+ * "zhèng héng (yǔ chuán ...)"). Returns { word -> {pos, zh, pinyin} }.
+ */
+function parseMandarin() {
+  let raw;
+  try {
+    raw = fs.readFileSync(MANDARIN_FILE, 'utf8');
+  } catch (e) {
+    console.error('Could not read the Mandarin translations file:', e.message);
+    return {};
+  }
+  const out = {};
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    const head = line.match(/^([A-Za-z]+)\s+\[([^\]]+)\]\s+(.*)$/);
+    if (!head) continue;
+    const word = head[1].toLowerCase();
+    if (!/^[a-z]{5}$/.test(word)) continue;
+    const pos = head[2].trim();
+    let rest = head[3].trim().replace(/\.\s*$/, '');
+    let zh = rest;
+    let pinyin = '';
+    // Split off the trailing parenthesised pinyin by matching the last ")" to
+    // its opening "(" (depth-counted, so nested parens inside pinyin are kept).
+    if (rest.endsWith(')')) {
+      let depth = 0;
+      let i = rest.length - 1;
+      for (; i >= 0; i--) {
+        if (rest[i] === ')') depth++;
+        else if (rest[i] === '(') {
+          depth--;
+          if (depth === 0) break;
+        }
+      }
+      if (i >= 0) {
+        pinyin = rest.slice(i + 1, rest.length - 1).trim();
+        zh = rest.slice(0, i).trim();
+      }
+    }
+    out[word] = { pos, zh, pinyin };
+  }
+  return out;
+}
+
+const { definitions: DEFINITIONS, words: WORDS } = parseDefinitions();
+console.log(`Loaded ${WORDS.length} words (with definitions) from ${path.basename(DEFINITIONS_FILE)}`);
+if (WORDS.length === 0) {
+  console.error('No words parsed from the definitions file — cannot start.');
+  process.exit(1);
+}
+
+// Attach Mandarin translations (when available) onto each definition, so the
+// game-end / Review definition box can offer an English↔中文 toggle with no
+// extra request.
+const MANDARIN = parseMandarin();
+let mandarinHits = 0;
+for (const word of WORDS) {
+  if (MANDARIN[word]) {
+    DEFINITIONS[word].mandarin = MANDARIN[word];
+    mandarinHits++;
+  }
+}
+console.log(`Mandarin translations: ${Object.keys(MANDARIN).length} loaded, attached to ${mandarinHits}/${WORDS.length} words`);
+
+// Valid guesses = every possible answer (so answers are always guessable) plus
+// the broader bare word list. A guess not in this set is rejected as a non-word.
+const VALID_GUESSES = (() => {
+  const set = new Set(WORDS);
+  try {
+    const raw = fs.readFileSync(WORDLIST_FILE, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const w = line.trim().toLowerCase();
+      if (/^[a-z]{5}$/.test(w)) set.add(w);
+    }
+  } catch (e) {
+    console.error('Could not read the bare word list for guess validation:', e.message);
+  }
+  return set;
+})();
+console.log(`Guess dictionary: ${VALID_GUESSES.size} accepted words`);
+
+function getDefinition(word) {
+  return DEFINITIONS[String(word).toLowerCase()] || null;
+}
+
+// ---------------------------------------------------------------------------
+// Persistent state
+// ---------------------------------------------------------------------------
+
+let state = { profiles: {} };
+
+function loadState() {
+  try {
+    if (fs.existsSync(STATE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+      state = parsed && typeof parsed === 'object' ? parsed : {};
+      state.profiles = state.profiles || {};
+    }
+  } catch (e) {
+    console.error('Could not read state.json, starting fresh:', e.message);
+    state = { profiles: {} };
+  }
+}
+
+// Serialize writes so concurrent mutations never produce a torn file.
+let saveChain = Promise.resolve();
+function saveState() {
+  const snapshot = JSON.stringify(state, null, 2);
+  saveChain = saveChain
+    .then(() => fs.promises.writeFile(STATE_FILE, snapshot))
+    .catch((e) => console.error('Failed to write state.json:', e.message));
+  return saveChain;
+}
+
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+loadState();
+
+// ---------------------------------------------------------------------------
+// Game logic
+// ---------------------------------------------------------------------------
+
+// Standard Wordle evaluation, correct for duplicate letters: greens first,
+// then yellows drawn from the remaining letter counts.
+function evaluateGuess(guess, answer) {
+  const result = new Array(WORD_LENGTH).fill('absent');
+  const counts = {};
+
+  for (let i = 0; i < WORD_LENGTH; i++) {
+    if (guess[i] === answer[i]) {
+      result[i] = 'correct';
+    } else {
+      counts[answer[i]] = (counts[answer[i]] || 0) + 1;
+    }
+  }
+  for (let i = 0; i < WORD_LENGTH; i++) {
+    if (result[i] === 'correct') continue;
+    const c = guess[i];
+    if (counts[c] > 0) {
+      result[i] = 'present';
+      counts[c]--;
+    }
+  }
+  return result;
+}
+
+// All answer selection goes through here, so a curated subset could be dropped
+// in later without touching the rest of the server.
+function pickWord(profile) {
+  const used = new Set(profile.used || []);
+  let pool = WORDS.filter((w) => !used.has(w));
+  if (pool.length === 0) {
+    // Whole list exhausted — reset the pool so words cycle before repeating.
+    profile.used = [];
+    pool = WORDS.slice();
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function boardView(profile) {
+  const g = profile.activeGame;
+  if (!g) return null;
+  const over = g.status !== 'playing';
+  return {
+    status: g.status, // 'playing' | 'won' | 'lost'
+    maxGuesses: MAX_GUESSES,
+    wordLength: WORD_LENGTH,
+    guesses: g.guesses, // [{ guess, result: [...] }]
+    answer: over ? g.word : null,
+    definition: over ? getDefinition(g.word) : null,
+    streak: over ? currentStreak(profile) : null,
+  };
+}
+
+function newGame(profile) {
+  profile.activeGame = {
+    word: pickWord(profile),
+    guesses: [],
+    status: 'playing',
+    startedAt: new Date().toISOString(),
+  };
+  saveState();
+  return boardView(profile);
+}
+
+function submitGuess(profile, rawGuess) {
+  const g = profile.activeGame;
+  if (!g || g.status !== 'playing') return { error: 'No game in progress', code: 409 };
+
+  const guess = String(rawGuess || '').trim().toLowerCase();
+  if (!/^[a-z]{5}$/.test(guess)) return { error: 'Guess must be 5 letters', code: 400 };
+  if (!VALID_GUESSES.has(guess)) return { error: 'Not in the word list', code: 422 };
+  if (g.guesses.length >= MAX_GUESSES) return { error: 'No guesses left', code: 409 };
+
+  g.guesses.push({ guess, result: evaluateGuess(guess, g.word) });
+
+  if (guess === g.word) g.status = 'won';
+  else if (g.guesses.length >= MAX_GUESSES) g.status = 'lost';
+
+  if (g.status !== 'playing') finalizeGame(profile);
+
+  saveState();
+  return boardView(profile);
+}
+
+function finalizeGame(profile) {
+  const g = profile.activeGame;
+  if (!profile.used.includes(g.word)) profile.used.push(g.word);
+
+  profile.log.push({
+    word: g.word,
+    result: g.status, // 'won' | 'lost'
+    learned: g.status === 'won',
+    guessCount: g.guesses.length,
+    guesses: g.guesses.map((x) => x.guess),
+    playedAt: new Date().toISOString(),
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Streak stats (derived from the per-game log; no extra stored state)
+// ---------------------------------------------------------------------------
+
+// Current streak = consecutive wins ending at the most recently finished game.
+// A loss anywhere breaks it back to zero.
+function currentStreak(profile) {
+  const log = profile.log || [];
+  let n = 0;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (log[i].result === 'won') n++;
+    else break;
+  }
+  return n;
+}
+
+function buildStats(profile) {
+  const log = profile.log || [];
+  let best = 0;
+  let run = 0;
+  let totalWon = 0;
+  for (const e of log) {
+    if (e.result === 'won') {
+      run++;
+      totalWon++;
+      if (run > best) best = run;
+    } else {
+      run = 0;
+    }
+  }
+  return {
+    current: currentStreak(profile),
+    best,
+    totalPlayed: log.length,
+    totalWon,
+    // Oldest → newest, one entry per finished game (drives the streak grid).
+    history: log.map((e) => ({ result: e.result, word: e.word, playedAt: e.playedAt })),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Profiles
+// ---------------------------------------------------------------------------
+
+function createProfile(name) {
+  const id = crypto.randomUUID();
+  const profile = {
+    id,
+    name: (String(name).trim() || 'Player').slice(0, 40),
+    createdAt: new Date().toISOString(),
+    used: [],
+    activeGame: null,
+    log: [],
+  };
+  state.profiles[id] = profile;
+  saveState();
+  return { id, name: profile.name };
+}
+
+function buildReview(profile) {
+  const byWord = new Map();
+  for (const entry of profile.log) {
+    const acc = byWord.get(entry.word) || {
+      word: entry.word,
+      learned: false,
+      timesPlayed: 0,
+      lastPlayedAt: null,
+    };
+    acc.timesPlayed++;
+    if (entry.learned) acc.learned = true;
+    if (!acc.lastPlayedAt || entry.playedAt > acc.lastPlayedAt) acc.lastPlayedAt = entry.playedAt;
+    byWord.set(entry.word, acc);
+  }
+  const words = Array.from(byWord.values()).sort((a, b) =>
+    (b.lastPlayedAt || '').localeCompare(a.lastPlayedAt || ''),
+  );
+  for (const w of words) w.definition = getDefinition(w.word);
+  return words;
+}
+
+// ---------------------------------------------------------------------------
+// HTTP helpers
+// ---------------------------------------------------------------------------
+
+function sendJSON(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function parseBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 1e6) {
+        reject(new Error('Body too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!data) return resolve({});
+      try {
+        resolve(JSON.parse(data));
+      } catch (_) {
+        reject(new Error('Invalid JSON body'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function getProfileOr404(res, id) {
+  const profile = id && state.profiles[id];
+  if (!profile) {
+    sendJSON(res, 404, { error: 'Profile not found' });
+    return null;
+  }
+  return profile;
+}
+
+const CONTENT_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+function serveStatic(res, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel === '/') rel = '/index.html';
+
+  const filePath = path.join(PUBLIC_DIR, rel);
+  // Prevent path traversal outside public/.
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    return res.end('Forbidden');
+  }
+
+  fs.readFile(filePath, (err, content) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      return res.end('Not found');
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': CONTENT_TYPES[ext] || 'application/octet-stream',
+      // The mobile app loads its UI live from here, so never let the WebView
+      // serve a stale cached copy — edits on the PC must show on the next reload.
+      'Cache-Control': 'no-store',
+    });
+    res.end(content);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// API routing
+// ---------------------------------------------------------------------------
+
+async function handleApi(req, res, url) {
+  const p = url.pathname;
+  const method = req.method;
+
+  if (method === 'GET' && p === '/api/profiles') {
+    return sendJSON(res, 200, {
+      profiles: Object.values(state.profiles).map((x) => ({ id: x.id, name: x.name })),
+      wordCount: WORDS.length,
+    });
+  }
+
+  if (method === 'POST' && p === '/api/profiles') {
+    const body = await parseBody(req);
+    if (!body.name || !String(body.name).trim()) {
+      return sendJSON(res, 400, { error: 'A name is required' });
+    }
+    return sendJSON(res, 200, createProfile(body.name));
+  }
+
+  if (method === 'GET' && p === '/api/active') {
+    const profile = getProfileOr404(res, url.searchParams.get('profileId'));
+    if (!profile) return;
+    return sendJSON(res, 200, { board: boardView(profile) });
+  }
+
+  if (method === 'POST' && p === '/api/new-game') {
+    const body = await parseBody(req);
+    const profile = getProfileOr404(res, body.profileId);
+    if (!profile) return;
+    return sendJSON(res, 200, { board: newGame(profile) });
+  }
+
+  if (method === 'POST' && p === '/api/guess') {
+    const body = await parseBody(req);
+    const profile = getProfileOr404(res, body.profileId);
+    if (!profile) return;
+    const result = submitGuess(profile, body.guess);
+    if (result.error) return sendJSON(res, result.code || 400, { error: result.error });
+    return sendJSON(res, 200, { board: result });
+  }
+
+  if (method === 'GET' && p === '/api/log') {
+    const profile = getProfileOr404(res, url.searchParams.get('profileId'));
+    if (!profile) return;
+    return sendJSON(res, 200, { entries: [...profile.log].reverse() });
+  }
+
+  if (method === 'GET' && p === '/api/review') {
+    const profile = getProfileOr404(res, url.searchParams.get('profileId'));
+    if (!profile) return;
+    return sendJSON(res, 200, { words: buildReview(profile) });
+  }
+
+  if (method === 'GET' && p === '/api/stats') {
+    const profile = getProfileOr404(res, url.searchParams.get('profileId'));
+    if (!profile) return;
+    return sendJSON(res, 200, { stats: buildStats(profile) });
+  }
+
+  if (method === 'GET' && p === '/api/define') {
+    const word = (url.searchParams.get('word') || '').toLowerCase();
+    const def = getDefinition(word);
+    if (!def) return sendJSON(res, 404, { error: 'No definition available for that word' });
+    return sendJSON(res, 200, { definition: def });
+  }
+
+  return sendJSON(res, 404, { error: 'Not found' });
+}
+
+// ---------------------------------------------------------------------------
+// Server
+// ---------------------------------------------------------------------------
+
+const server = http.createServer(async (req, res) => {
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch (_) {
+    return sendJSON(res, 400, { error: 'Bad request' });
+  }
+
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      await handleApi(req, res, url);
+    } else {
+      serveStatic(res, url.pathname);
+    }
+  } catch (e) {
+    console.error('Request error:', e.message);
+    if (!res.headersSent) sendJSON(res, 500, { error: 'Server error' });
+  }
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error(
+      `\nPort ${PORT} is already in use — Wurdle may already be running.\n` +
+        `Open http://localhost:${PORT}, or set a different port: PORT=3001 npm start`,
+    );
+  } else {
+    console.error('Server error:', err.message);
+  }
+  process.exit(1);
+});
+
+server.listen(PORT, () => {
+  console.log(`\nWurdle running at http://localhost:${PORT}`);
+});

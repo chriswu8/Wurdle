@@ -1,0 +1,12 @@
+{
+  "name": "wurdle",
+  "version": "1.0.0",
+  "description": "A Wordle clone with per-player word pools, a play log, and bundled definitions + example sentences to help you learn the words.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

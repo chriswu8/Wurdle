@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Wurdle — can't connect</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #121213;
+        color: #fff;
+        font-family: "Segoe UI", system-ui, sans-serif;
+        text-align: center;
+        padding: 24px;
+      }
+      h1 { font-size: 24px; font-weight: 800; letter-spacing: 0.18em; margin: 0 0 14px; }
+      p { color: #9a9a9c; max-width: 320px; line-height: 1.5; margin: 0; }
+      button {
+        margin-top: 20px;
+        background: #538d4e;
+        color: #fff;
+        border: none;
+        border-radius: 10px;
+        padding: 12px 22px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>WURDLE</h1>
+    <p>
+      Can't reach the Wurdle server. Make sure the PC is on, the server is running
+      (<code>npm&nbsp;start</code>), and this phone is on the same Wi-Fi.
+    </p>
+    <button id="retry">Try again</button>
+    <script>
+      // prepare-www.js replaces the token below with the real server URL when
+      // building the APK. In a plain browser (token left intact) just reload.
+      var serverUrl = "__WURDLE_SERVER_URL__";
+      document.getElementById("retry").addEventListener("click", function () {
+        if (serverUrl.indexOf("__WURDLE") === 0) { location.reload(); }
+        else { window.location.href = serverUrl; }
+      });
+    </script>
+  </body>
+</html>

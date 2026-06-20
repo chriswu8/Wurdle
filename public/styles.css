@@ -1,0 +1,799 @@
+:root {
+  --bg: #121213;
+  --surface: #1c1c1e;
+  --text: #ffffff;
+  --muted: #9a9a9c;
+  --border: #3a3a3c;
+  --tile-empty-border: #3a3a3c;
+  --tile-filled-border: #565758;
+  --key-bg: #818384;
+  --key-text: #ffffff;
+  --correct: #6aaa64;
+  --present: #c9b458;
+  --absent: #3a3a3c;
+  --accent: #538d4e;
+  --max-width: 500px;
+
+  /* Safe-area insets. In the Android app, Capacitor's SystemBars measures the
+     real status-bar / gesture-bar / cutout sizes and injects precise px values
+     for these onto :root at runtime (overriding the fallbacks below). The env()
+     fallbacks cover plain browsers and iOS. This lets the edge-to-edge layout
+     keep its content clear of the system bars. */
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+}
+
+/* Light theme. Applied when the user picks it (or the system default is light)
+   via the data-theme attribute set on <html> by the no-flash head script and
+   the in-app toggle. */
+:root[data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #f4f4f5;
+  --text: #1a1a1b;
+  --muted: #6b6b6e;
+  --border: #d3d6da;
+  --tile-empty-border: #d3d6da;
+  --tile-filled-border: #878a8c;
+  --key-bg: #d3d6da;
+  --key-text: #1a1a1b;
+  --absent: #787c7e;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* Topbar -------------------------------------------------------------- */
+
+.topbar {
+  display: grid;
+  /* Nav takes exactly its icon width (never clips), the logo its natural width,
+     and the player/theme zone absorbs the rest — its name ellipsises if long.
+     This keeps the logo roughly centred without the nav or logo overlapping. */
+  grid-template-columns: minmax(0, 1fr) auto max-content;
+  align-items: center;
+  /* Top padding clears the status bar; horizontal padding clears any cutout. */
+  padding: calc(8px + var(--safe-area-inset-top)) calc(12px + var(--safe-area-inset-right)) 8px
+    calc(12px + var(--safe-area-inset-left));
+  border-bottom: 1px solid var(--border);
+  gap: 8px;
+}
+
+.logo {
+  margin: 0;
+  font-size: clamp(16px, 4.3vw, 22px);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.nav {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.icon-btn {
+  background: none;
+  border: none;
+  color: var(--text);
+  font-size: 18px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.icon-btn:hover {
+  background: var(--surface);
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  /* Fill the grid track (don't size-to-content) and clip, so a long player name
+     ellipsises inside its column instead of bleeding over the centered logo. */
+  min-width: 0;
+  overflow: hidden;
+}
+
+#btn-menu {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+#player-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 110px;
+}
+
+/* Redundant now that the player sits in its own labelled button; hiding it
+   frees horizontal room for the player's name beside the theme toggle. */
+.chevron {
+  display: none;
+}
+
+/* Main / views -------------------------------------------------------- */
+
+#main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  /* Bottom padding clears the gesture/navigation bar; sides clear any cutout. */
+  padding: 0 calc(8px + var(--safe-area-inset-right)) var(--safe-area-inset-bottom)
+    calc(8px + var(--safe-area-inset-left));
+  overflow: hidden;
+}
+
+.view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.view.hidden,
+.hidden {
+  display: none !important;
+}
+
+/* Game board ---------------------------------------------------------- */
+
+#view-game {
+  justify-content: space-between;
+}
+
+.board {
+  display: grid;
+  gap: 5px;
+  justify-content: center;
+  align-content: center;
+  flex: 1;
+  padding: 10px 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.tile {
+  width: clamp(48px, 16vw, 62px);
+  height: clamp(48px, 16vw, 62px);
+  border: 2px solid var(--tile-empty-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(24px, 8vw, 32px);
+  font-weight: 700;
+  text-transform: uppercase;
+  user-select: none;
+  color: var(--text);
+  transition: border-color 80ms ease;
+}
+
+.tile.filled {
+  border-color: var(--tile-filled-border);
+  animation: pop 100ms ease;
+}
+
+.tile.correct {
+  background: var(--correct);
+  border-color: var(--correct);
+  color: #fff;
+}
+.tile.present {
+  background: var(--present);
+  border-color: var(--present);
+  color: #fff;
+}
+.tile.absent {
+  background: var(--absent);
+  border-color: var(--absent);
+  color: #fff;
+}
+
+/* Reveal flip on a submitted row */
+.row.reveal .tile {
+  animation: flip 500ms ease forwards;
+}
+.row.reveal .tile:nth-child(1) { animation-delay: 0ms; }
+.row.reveal .tile:nth-child(2) { animation-delay: 180ms; }
+.row.reveal .tile:nth-child(3) { animation-delay: 360ms; }
+.row.reveal .tile:nth-child(4) { animation-delay: 540ms; }
+.row.reveal .tile:nth-child(5) { animation-delay: 720ms; }
+
+.row.shake {
+  animation: shake 450ms ease;
+}
+
+@keyframes pop {
+  0% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+@keyframes flip {
+  0% { transform: rotateX(0); }
+  50% { transform: rotateX(-90deg); }
+  100% { transform: rotateX(0); }
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+/* Live co-op status -------------------------------------------------- */
+
+.turn-status {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 6px 8px 0;
+  line-height: 1.3;
+}
+
+/* Result banner ------------------------------------------------------- */
+
+.result-banner {
+  padding: 10px 8px 4px;
+}
+
+/* Celebration text on the left, "New game" button hard right (easy right-thumb
+   reach now that the keyboard is hidden at game end). */
+.result-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+#result-text {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+  text-align: left;
+}
+
+#btn-new-game {
+  flex: none;
+  white-space: nowrap;
+}
+
+.result-definition {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  margin: 0 auto 12px;
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.45;
+  max-height: 38vh;
+  overflow-y: auto;
+}
+
+.result-definition .pos {
+  color: var(--muted);
+  font-style: italic;
+  margin-bottom: 4px;
+}
+
+.result-definition ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.result-definition li {
+  margin: 3px 0;
+}
+
+/* Definition box header (shared by game-end + review): word (tappable for
+   images) + part of speech on the left, and the English↔中文 toggle on the right. */
+.def-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.def-head-main {
+  min-width: 0;
+}
+.def-word {
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--correct);
+  text-decoration: underline;
+}
+.def-pos {
+  color: var(--muted);
+  font-style: italic;
+  font-size: 13px;
+}
+.def-toggle {
+  flex: none;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.def-toggle:hover {
+  border-color: var(--accent);
+}
+
+/* Mandarin view: meanings then pinyin under them. */
+.zh-text {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.zh-pinyin {
+  color: var(--muted);
+  font-size: 13.5px;
+  margin-top: 3px;
+}
+
+/* Keyboard ------------------------------------------------------------ */
+
+.keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+}
+
+.kb-row {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+
+.key {
+  flex: 1;
+  max-width: 44px;
+  height: 56px;
+  border: none;
+  border-radius: 6px;
+  background: var(--key-bg);
+  color: var(--key-text);
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  transition: background 120ms ease, transform 60ms ease;
+}
+
+.key:active {
+  transform: scale(0.94);
+}
+
+.key.wide {
+  max-width: 66px;
+  font-size: 11px;
+}
+
+.key.correct { background: var(--correct); color: #fff; }
+.key.present { background: var(--present); color: #fff; }
+.key.absent { background: var(--absent); color: #fff; }
+
+/* Setup --------------------------------------------------------------- */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  margin: 24px auto;
+  width: 100%;
+  max-width: 380px;
+}
+
+.panel h2 {
+  margin: 0 0 14px;
+  text-align: center;
+}
+
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.profile-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-btn:hover {
+  border-color: var(--accent);
+}
+
+.profile-btn .meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.new-profile {
+  display: flex;
+  gap: 8px;
+}
+
+.new-profile input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.primary {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.primary:hover {
+  filter: brightness(1.08);
+}
+
+/* Review / Log -------------------------------------------------------- */
+
+#view-review,
+#view-log {
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+
+.view-title {
+  margin: 14px 0 2px;
+}
+
+.view-sub {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.review-list,
+.log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-word {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.badge.learned { background: var(--correct); color: #fff; }
+.badge.missed { background: var(--absent); color: #fff; }
+.badge.won { background: var(--correct); color: #fff; }
+.badge.lost { background: #b03a3a; color: #fff; }
+
+.card .pos {
+  color: var(--muted);
+  font-style: italic;
+  font-size: 13px;
+  margin: 6px 0 2px;
+}
+
+.card .definition {
+  font-size: 14.5px;
+  line-height: 1.45;
+  margin: 2px 0 0;
+}
+
+.card ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.card li {
+  margin: 3px 0;
+}
+
+.card .meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.card .def-btn {
+  margin-top: 8px;
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.empty {
+  color: var(--muted);
+  text-align: center;
+  margin-top: 30px;
+}
+
+.spinner {
+  color: var(--muted);
+  font-size: 13px;
+  font-style: italic;
+}
+
+/* Streak -------------------------------------------------------------- */
+
+#view-streak {
+  overflow-y: auto;
+  padding-bottom: 24px;
+}
+
+.streak-hero {
+  text-align: center;
+  padding: 16px 0 6px;
+}
+
+.streak-flame {
+  font-size: 46px;
+  line-height: 1;
+}
+
+.streak-count {
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.streak-label {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.streak-stats {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Section ("Recent" / "Earlier") --------------------------------------- */
+
+.streak-section {
+  margin-top: 18px;
+}
+
+.streak-h {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+
+/* A day's worth of plays ----------------------------------------------- */
+
+.day-group {
+  margin-bottom: 12px;
+}
+
+.day-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 6px;
+}
+
+/* One played game ------------------------------------------------------- */
+
+.streak-game {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+
+.sg-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sg-word {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.sg-meta {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Nested year / month accordions --------------------------------------- */
+
+details.acc {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+details.acc > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+  user-select: none;
+}
+
+details.acc > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.acc > summary::before {
+  content: "▸";
+  color: var(--muted);
+  font-size: 12px;
+  transition: transform 120ms ease;
+}
+
+details.acc[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.acc-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.acc-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Body of an accordion: indent its contents a little. */
+.acc-body {
+  padding: 0 12px 10px;
+}
+
+/* Month accordions nested inside a year sit on the base background. */
+details.acc details.acc {
+  background: var(--bg);
+}
+
+.empty-sm {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
+.streak-version {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 16px;
+  opacity: 0.7;
+}
+
+/* Toast --------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 50;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Wurdle",
+  "short_name": "Wurdle",
+  "description": "Guess the 5-letter word, then learn what it means.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#121213",
+  "theme_color": "#121213",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
