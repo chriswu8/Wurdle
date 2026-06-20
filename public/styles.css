@@ -366,6 +366,36 @@ body {
   border-color: var(--accent);
 }
 
+/* One block per part-of-speech sense (shared by game-end + review). */
+.def-sense {
+  margin-top: 12px;
+}
+.def-sense:first-child {
+  margin-top: 0;
+}
+.def-sense .def-pos {
+  display: block;
+  margin-bottom: 2px;
+}
+/* "Similar" words: clickable links to a "define <word>" search. */
+.def-similar {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.def-similar-label {
+  font-style: italic;
+  margin-right: 2px;
+}
+.def-similar a {
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.def-similar a:hover {
+  text-decoration: underline;
+}
+
 /* Mandarin view: meanings then pinyin under them. */
 .zh-text {
   font-size: 16px;

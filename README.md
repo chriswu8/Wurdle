@@ -19,7 +19,7 @@ share progress through named profiles on the server — no accounts, no cloud, n
 - Classic Wordle play: 6 guesses, green/yellow/grey feedback, on-screen + physical keyboard.
 - **No daily lock** — play as much as you like; each player cycles through all words before any repeats.
 - **Shared or per-player profiles** — two people on the same profile share one board (with live co-op sync), or keep separate pools/history.
-- **Learn the words** — learner definition + examples on game-over and in a Review tab; optional Chinese/pinyin toggle.
+- **Learn the words** — beginner-friendly definitions on game-over and in a Review tab: each part of speech gets its own sense (definition + examples) plus tappable "similar word" links, with an optional Chinese/pinyin toggle.
 - **Streaks** with date-grouped history, **light/dark mode**, and **dictionary validation** (non-words are rejected).
 - The answer lives only on the server and is never sent to the browser until the game ends.
 

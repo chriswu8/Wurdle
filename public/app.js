@@ -12,7 +12,7 @@ const API_BASE = (typeof window !== 'undefined' && window.WURDLE_API_BASE) || ''
 
 /* Bump this on any front-end change to confirm a live update reached the device
    (shown small at the bottom of the Streak view). */
-const APP_VERSION = 'v7';
+const APP_VERSION = 'v8';
 
 const KEYBOARD_ROWS = [
   'qwertyuiop'.split(''),
@@ -387,37 +387,66 @@ function updateResultBanner() {
 // --------------------------------------------------------------------------
 
 function renderDefinition(container, def) {
-  const examples = (def.examples || [])
-    .map((s) => `<li>${escapeHtml(s)}</li>`)
-    .join('');
   const word = def.word || '';
   // Tapping the word opens a Google Images search for it (external browser).
   const imagesUrl = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(word);
+  // Each "similar" word links to a "define <word>" search.
+  const defineUrl = (w) =>
+    'https://www.google.com/search?q=' + encodeURIComponent('define ' + w);
 
   const m = def.mandarin;
   const hasZh = !!(m && (m.zh || m.pinyin));
 
+  // New multi-sense shape; fall back to the legacy flat fields if absent.
+  const senses =
+    def.senses && def.senses.length
+      ? def.senses
+      : [{ pos: def.partOfSpeech, definition: def.definition, examples: def.examples || [], similar: [] }];
+
   const wordEl = word
     ? `<a class="def-word" href="${imagesUrl}" target="_blank" rel="noopener noreferrer" title="See images of “${escapeHtml(word)}”">${escapeHtml(word)}</a>`
     : '';
-  const posEl = def.partOfSpeech
-    ? ` <span class="def-pos">(${escapeHtml(def.partOfSpeech)})</span>`
-    : '';
-  // Toggle button lives on the same line as the word + part of speech.
+  // Toggle button lives on the same line as the word, far right.
   const toggleEl = hasZh
     ? `<button type="button" class="def-toggle" data-lang="en">中文</button>`
     : '';
   const head =
     '<div class="def-head">' +
-    `<span class="def-head-main">${wordEl}${posEl}</span>` +
+    `<span class="def-head-main">${wordEl}</span>` +
     toggleEl +
     '</div>';
 
-  const enBody =
-    '<div class="def-en">' +
-    `<div class="definition">${escapeHtml(def.definition)}</div>` +
-    (examples ? `<ul>${examples}</ul>` : '') +
-    '</div>';
+  // One block per part-of-speech sense: (pos) + definition + examples + similar.
+  const senseHtml = senses
+    .map((s) => {
+      const pos = s.pos ? `<span class="def-pos">${escapeHtml(s.pos)}</span>` : '';
+      const examples = (s.examples || [])
+        .slice(0, 3)
+        .map((x) => `<li>${escapeHtml(x)}</li>`)
+        .join('');
+      const similar =
+        s.similar && s.similar.length
+          ? '<div class="def-similar"><span class="def-similar-label">Similar:</span> ' +
+            s.similar
+              .map(
+                (w) =>
+                  `<a href="${defineUrl(w)}" target="_blank" rel="noopener noreferrer">${escapeHtml(w)}</a>`,
+              )
+              .join(', ') +
+            '</div>'
+          : '';
+      return (
+        '<div class="def-sense">' +
+        pos +
+        `<div class="definition">${escapeHtml(s.definition || '')}</div>` +
+        (examples ? `<ul>${examples}</ul>` : '') +
+        similar +
+        '</div>'
+      );
+    })
+    .join('');
+
+  const enBody = '<div class="def-en">' + senseHtml + '</div>';
 
   const zhBody = hasZh
     ? '<div class="def-zh hidden">' +

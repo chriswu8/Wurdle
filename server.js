@@ -8,8 +8,8 @@
  *  - Hold the answer word server-side so it never leaks into the page source,
  *    and evaluate guesses server-side (returns colour results, not the answer).
  *  - Persist per-profile state (word pools, play log) to data/state.json.
- *  - Serve each word's definition + example sentences from the bundled
- *    5LetterWurdsWithDefinitionsAndExamples.txt (no API key required).
+ *  - Serve each word's definition(s) + example sentences from the bundled
+ *    5LetterWordsWithLearnerDefinitions.txt (no API key required).
  *
  * The playable word pool IS the set of words in the definitions file, so every
  * word a player gets is guaranteed to have a definition to review afterwards.
@@ -41,52 +41,93 @@ const WORD_LENGTH = 5;
 // ---------------------------------------------------------------------------
 
 /**
- * Parse the learner-definitions file. Each entry looks like:
+ * Parse the learner-definitions file. Each word block looks like:
  *
- *   aback [adverb]
- *   Surprised or shocked, used mainly in the phrase "taken aback".
+ *   water
+ *   noun
+ *   Definition: A liquid necessary for the life of most animals and plants.
  *   Examples:
- *   1. She was taken aback by the sudden question.
+ *   1. Drink water every day.
  *   2. ...
- *   3. ...
+ *   verb
+ *   Definition: To secrete or form water, as tears or saliva.
+ *   Examples:
+ *   1. ...
+ *   Similar words:
+ *   - secrete: https://www.google.com/search?q=define+secrete
+ *   Lookup links:
+ *   - Google: https://www.google.com/search?q=define+water
  *
- * i.e. a "word [part of speech]" header, the definition on the next line, then
- * an "Examples:" line followed by numbered examples; entries are blank-line
- * separated. Returns { definitions: { word -> {word, partOfSpeech, definition,
- * examples} }, words: [word, ...] }.
+ * i.e. a bare 5-letter word line, then one or more part-of-speech "senses"
+ * (each: a POS line, a "Definition:" line, an "Examples:" list, and an optional
+ * "Similar words:" list of "- name: url"), and a per-word "Lookup links:" block
+ * — which we skip, since the client builds its own lookup/define links from the
+ * word names. Returns
+ *   { definitions: { word -> { word, senses: [{pos, definition, examples,
+ *                              similar:[name,...]}], partOfSpeech, definition,
+ *                              examples } },
+ *     words: [word, ...] }.
+ * The flat partOfSpeech/definition/examples mirror the FIRST sense, for backward
+ * compatibility with any client that predates the multi-sense renderer.
  */
+const POS_TOKENS = new Set([
+  'noun', 'verb', 'adjective', 'adverb', 'preposition', 'pronoun',
+  'interjection', 'determiner', 'number', 'numeral', 'conjunction',
+  'article', 'particle', 'prefix', 'suffix', 'phrase', 'abbreviation',
+]);
+
 function parseDefinitions() {
   const raw = fs.readFileSync(DEFINITIONS_FILE, 'utf8');
   const definitions = {};
-  let current = null;
-  let expectDefinition = false;
+  let current = null; // { word, senses: [] }
+  let sense = null;   // current sense within `current`
+  let section = null; // 'examples' | 'similar' | 'lookup' | null
 
   const commit = () => {
-    if (current && /^[a-z]{5}$/.test(current.word) && current.definition) {
-      current.examples = current.examples.slice(0, 3);
-      definitions[current.word] = current;
-    }
+    if (!current || !/^[a-z]{5}$/.test(current.word)) return;
+    current.senses = current.senses.filter((s) => s.definition);
+    if (!current.senses.length) return;
+    for (const s of current.senses) s.examples = s.examples.slice(0, 3);
+    const first = current.senses[0];
+    current.partOfSpeech = first.pos; // back-compat flat fields = first sense
+    current.definition = first.definition;
+    current.examples = first.examples;
+    definitions[current.word] = current;
   };
 
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.trim();
-    const header = line.match(/^([A-Za-z]+)\s+\[([^\]]+)\]$/);
-    if (header) {
+    if (!line || line.startsWith('#')) continue;
+
+    // A bare 5-letter line (never a POS token) starts a new word.
+    if (/^[a-z]{5}$/.test(line) && !POS_TOKENS.has(line)) {
       commit();
-      current = {
-        word: header[1].toLowerCase(),
-        partOfSpeech: header[2].trim(),
-        definition: '',
-        examples: [],
-      };
-      expectDefinition = true;
-    } else if (current && expectDefinition && line && !/^examples:?$/i.test(line)) {
-      // First non-empty line after the "word [pos]" header is the definition.
-      current.definition = line;
-      expectDefinition = false;
-    } else if (current && /^\d+\.\s/.test(line)) {
-      current.examples.push(line.replace(/^\d+\.\s*/, '').trim());
+      current = { word: line, senses: [] };
+      sense = null;
+      section = null;
+      continue;
     }
+    if (!current) continue;
+
+    if (POS_TOKENS.has(line)) { // a POS line starts a new sense for the word
+      sense = { pos: line, definition: '', examples: [], similar: [] };
+      current.senses.push(sense);
+      section = null;
+      continue;
+    }
+    const def = line.match(/^Definition:\s*(.*)$/i);
+    if (def && sense) { sense.definition = def[1].trim(); section = null; continue; }
+    if (/^examples:?$/i.test(line)) { section = 'examples'; continue; }
+    if (/^similar words:?$/i.test(line)) { section = 'similar'; continue; }
+    if (/^lookup links:?$/i.test(line)) { section = 'lookup'; continue; }
+
+    if (section === 'examples' && sense && /^\d+\.\s/.test(line)) {
+      sense.examples.push(line.replace(/^\d+\.\s*/, '').trim());
+    } else if (section === 'similar' && sense) {
+      const sim = line.match(/^-\s*(.+?)\s*:\s*https?:\/\//i);
+      if (sim && sense.similar.length < 6) sense.similar.push(sim[1].trim().toLowerCase());
+    }
+    // section === 'lookup' lines are intentionally ignored.
   }
   commit();
 
