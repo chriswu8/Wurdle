@@ -1,4 +1,4 @@
-# Wurdle 🟩
+# Wurdle
 
 A self-hosted **Wordle clone that doubles as a vocabulary trainer**, built for two
 people to play together — at home or long-distance. Guess a hidden 5-letter word in
