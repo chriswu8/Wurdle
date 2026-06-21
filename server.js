@@ -33,6 +33,13 @@ const DEFINITIONS_FILE = path.join(ROOT, '5LetterWordsWithLearnerDefinitions.txt
 const MANDARIN_FILE = path.join(ROOT, '5LetterWordsMandarinTranslationsWithPinyin.txt');
 const WORDLIST_FILE = path.join(ROOT, '5LetterWurds.txt');
 
+// Optional off-site backup directory for data/state.json (the only copy of
+// profiles, games, and streaks). Set the WURDLE_BACKUP_DIR environment variable
+// to an absolute path to enable backups; unset/empty disables them. The location
+// is read from the environment only, so no backup path is ever written into the
+// codebase.
+const BACKUP_DIR = (process.env.WURDLE_BACKUP_DIR || '').trim();
+
 const MAX_GUESSES = 6;
 const WORD_LENGTH = 5;
 
@@ -250,12 +257,61 @@ function saveState() {
   const snapshot = JSON.stringify(state, null, 2);
   saveChain = saveChain
     .then(() => fs.promises.writeFile(STATE_FILE, snapshot))
+    .then(() => backupState(snapshot))
     .catch((e) => console.error('Failed to write state.json:', e.message));
   return saveChain;
 }
 
+// Best-effort off-site backup of the persisted state. Writes an always-current
+// "state-latest.json" plus one dated snapshot per day (restore points that
+// survive a later corruption), and prunes dated snapshots older than ~60 days.
+// Never throws: if the backup drive is missing it logs once and backs off for
+// 10 min, so a detached/slow drive can't add latency to every save.
+let backupBackoffUntil = 0;
+async function backupState(snapshot) {
+  if (!BACKUP_DIR || Date.now() < backupBackoffUntil) return;
+  try {
+    await fs.promises.mkdir(BACKUP_DIR, { recursive: true });
+    await fs.promises.writeFile(path.join(BACKUP_DIR, 'state-latest.json'), snapshot);
+    const day = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+    const dailyPath = path.join(BACKUP_DIR, `state-${day}.json`);
+    if (!fs.existsSync(dailyPath)) {
+      await fs.promises.writeFile(dailyPath, snapshot);
+      await pruneBackups();
+    }
+    backupBackoffUntil = 0;
+  } catch (e) {
+    if (!backupBackoffUntil) {
+      console.error(`State backup to ${BACKUP_DIR} failed (backing off 10 min): ${e.message}`);
+    }
+    backupBackoffUntil = Date.now() + 10 * 60 * 1000;
+  }
+}
+
+async function pruneBackups() {
+  try {
+    const keepMs = 60 * 24 * 60 * 60 * 1000; // keep ~60 daily snapshots
+    const now = Date.now();
+    for (const f of await fs.promises.readdir(BACKUP_DIR)) {
+      const m = f.match(/^state-(\d{4}-\d{2}-\d{2})\.json$/);
+      if (m && now - new Date(m[1]).getTime() > keepMs) {
+        await fs.promises.unlink(path.join(BACKUP_DIR, f)).catch(() => {});
+      }
+    }
+  } catch (_) {
+    /* best-effort */
+  }
+}
+
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 loadState();
+
+if (BACKUP_DIR) {
+  console.log(`State backups → ${BACKUP_DIR} (latest + daily snapshots)`);
+  backupState(JSON.stringify(state, null, 2)); // immediate restore point on startup
+} else {
+  console.log('State backups disabled (set WURDLE_BACKUP_DIR to a folder to enable).');
+}
 
 // ---------------------------------------------------------------------------
 // Game logic

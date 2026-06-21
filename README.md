@@ -35,7 +35,27 @@ npm start          # or: node server.js
 ```
 
 Then open **http://localhost:3000** and tap the player chip (top-left) to create or pick a profile.
-All progress is saved to `data/state.json` on the machine running the server (back it up to keep history).
+All progress is saved to `data/state.json` on the machine running the server.
+
+### Backups (optional, recommended)
+
+`data/state.json` is the only copy of your profiles, games, and streaks. To keep
+an off-site copy, set the `WURDLE_BACKUP_DIR` environment variable to an absolute
+path before starting the server:
+
+```sh
+# Windows (persists for your user account):
+setx WURDLE_BACKUP_DIR "<absolute path to a backup folder>"
+# macOS / Linux:
+export WURDLE_BACKUP_DIR="/path/to/a/backup/folder"
+```
+
+The server then writes a `state-latest.json` (always current) plus one dated
+snapshot per day (`state-YYYY-MM-DD.json`, kept ~60 days) every time state
+changes. To restore, copy a snapshot back over `data/state.json` and restart the
+server. Backups are best-effort: if the directory is unavailable, the game keeps
+working and the server retries later. The path is read only from the
+environment, so it never appears anywhere in the project.
 
 ## Play on your phones (same Wi-Fi)
 
