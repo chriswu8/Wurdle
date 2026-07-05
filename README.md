@@ -78,6 +78,43 @@ PC — nothing is exposed to the public internet. The phones must have Tailscale
 > Reliability tips: pin the PC's LAN IP via a DHCP reservation; set the server to auto-start;
 > and in the Tailscale admin console, disable key expiry for the PC so it never drops off the tailnet.
 
+## Desktop shortcuts (optional, Windows)
+
+Once the server works and (if you want remote play) Tailscale is set up
+above, this repo includes three double-click scripts so you don't need a
+terminal day-to-day:
+
+| Script | What it does |
+|---|---|
+| `start-wurdle.vbs` | Reconnects Tailscale (if installed) and starts the server, no console window |
+| `Stop Wurdle.vbs` | Stops the server and disconnects Tailscale — ⚠️ this takes the **whole PC** off the tailnet, not just Wurdle |
+| `Play Wurdle.vbs` | Opens the game in your default browser |
+
+**Setup after cloning:**
+
+1. Configure your server URL first — `Play Wurdle.vbs` reads it the same way
+   `mobile/prepare-www.js` does (see [Configuration](#configuration) below):
+   the `WURDLE_SERVER_URL` environment variable, or one line in
+   `mobile/server-url.txt`. Nothing is hardcoded per-user, so these scripts
+   are safe as committed.
+2. For each of the three scripts, right-click it in File Explorer → **Send
+   to** → **Desktop (create shortcut)**.
+3. *(Optional)* Give a shortcut a nicer icon: right-click it → **Properties**
+   → **Change Icon...** → **Browse...** → pick `wurdle.ico` (for Start/Play)
+   or `wurdle-stop.ico` (for Stop) — both included in this repo.
+4. Rename the shortcuts if you like, e.g. "Start Wurdle", "Stop Wurdle",
+   "Play Wurdle".
+
+`start-wurdle.vbs` and `Stop Wurdle.vbs` look for Tailscale at its default
+install path (`C:\Program Files\Tailscale\tailscale.exe`). If yours is
+installed elsewhere, edit the `TAILSCALE` line near the top of each file; if
+you don't use Tailscale at all, leave it as-is — both scripts just skip that
+step when the file isn't found.
+
+To auto-start the server (and Tailscale) at logon, see
+`register-wurdle-task.ps1`, which registers `start-wurdle.vbs` as a hidden
+Scheduled Task.
+
 ## Build the Android app (optional)
 
 The app is a thin shell that loads the UI **live** from your server, so once it's
@@ -134,7 +171,9 @@ public/                                       # the front-end (HTML/CSS/JS, mani
 5LetterWurds.txt                              # guess dictionary (valid-word check)
 mobile/                                       # Capacitor Android wrapper (prepare-www.js, android/)
 data/state.json                              # created at runtime: profiles, pools, history (gitignored)
-start-wurdle.vbs / register-wurdle-task.ps1   # optional: auto-start the server on Windows at logon
+start-wurdle.vbs / register-wurdle-task.ps1   # optional: auto-start the server (+ Tailscale) on Windows at logon
+Stop Wurdle.vbs / Play Wurdle.vbs             # optional: double-click to stop / open the game (see Desktop shortcuts)
+wurdle.ico / wurdle-stop.ico                  # icons for the optional desktop shortcuts above
 ```
 
 ## How the word list works

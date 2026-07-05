@@ -4,6 +4,9 @@ node_modules/
 # Runtime data — profiles, games, streaks (personal play data; never commit)
 data/
 
+# Brute-force account lock files (runtime; owner edits to unlock)
+LockedAccounts/
+
 # Local / personal config (each user supplies their own — see README)
 .env
 mobile/server-url.txt

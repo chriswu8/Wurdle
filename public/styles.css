@@ -133,7 +133,9 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  max-width: 110px;
+  /* No fixed cap: the left grid track (minmax(0,1fr)) bounds the width, so the
+     name shows in full when it fits and ellipsises only when it would reach the
+     centered logo. */
 }
 
 /* Redundant now that the player sits in its own labelled button; hiding it
@@ -188,6 +190,7 @@ body {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 5px;
+  position: relative; /* anchors the per-row meaning node */
 }
 
 .tile {
@@ -257,6 +260,87 @@ body {
   40% { transform: translateX(6px); }
   60% { transform: translateX(-4px); }
   80% { transform: translateX(4px); }
+}
+
+/* Per-row meaning node ------------------------------------------------- */
+
+/* Small glowing dot at the end of a guessed row; tapping it opens that word's
+   meaning. Used on the live board (absolutely placed in the right gutter) and
+   in History (inline after the mini grid). */
+.row-node {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  flex: none;
+  /* Teal — distinct from the green "correct" / gold "present" / grey "absent"
+     tiles, so the node reads as a tappable control rather than a tile colour. */
+  background: radial-gradient(circle at 35% 32%, #a6ede2, #14b8a6 68%);
+  animation: node-glow 1.8s ease-in-out infinite;
+}
+
+.row > .row-node {
+  position: absolute;
+  right: -28px; /* sits a little clear of the last tile */
+  top: 50%;
+  transform: translateY(-50%); /* static — node-glow animates only box-shadow */
+}
+
+/* On the narrowest phones (e.g. a 360px-wide S21) pull the node back in so it
+   doesn't reach past the screen edge. */
+@media (max-width: 380px) {
+  .row > .row-node { right: -22px; }
+}
+
+/* On a just-revealed row, fade the node in once the tile flips have finished
+   (≈ wordLength*180 + 360ms). `both` keeps it hidden until then. */
+.row-node.node-delayed {
+  opacity: 0;
+  animation: node-in 280ms ease 1100ms forwards,
+    node-glow 1.8s ease-in-out 1100ms infinite;
+}
+
+@keyframes node-glow {
+  0%, 100% { box-shadow: 0 0 5px 1px rgba(20, 184, 166, 0.5); }
+  50% { box-shadow: 0 0 9px 2px rgba(20, 184, 166, 0.85); }
+}
+
+@keyframes node-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Floating meaning box opened by a node. Fixed to the viewport so neither the
+   board's nor #main's overflow:hidden can clip it; positioned in JS. */
+.word-popover {
+  position: fixed;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  padding: 10px 12px;
+  /* Deterministic width so JS placement measures a stable box (content-driven
+     max-content sizing measured unreliably mid-open and pushed it off-screen). */
+  width: min(360px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.word-popover .definition { font-size: 14.5px; line-height: 1.45; margin: 2px 0 0; }
+.word-popover ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+.word-popover li { margin: 3px 0; }
+.word-popover .pos { color: var(--muted); font-style: italic; font-size: 13px; margin: 6px 0 2px; }
+.word-popover-none .wp-word {
+  display: block;
+  font-weight: 800;
+  color: var(--correct);
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
 }
 
 /* Live co-op status -------------------------------------------------- */
@@ -502,6 +586,117 @@ body {
   font-weight: 400;
 }
 
+/* A profile row: the play/unlock button plus an optional "secure" button. */
+.profile-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.profile-row .profile-btn {
+  flex: 1;
+  min-width: 0;
+}
+.secure-btn {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 18px;
+  padding: 0 14px;
+  cursor: pointer;
+}
+.secure-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Modal dialogs (PIN entry/set, method choice) ------------------------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 18px 14px;
+  width: 100%;
+  max-width: 340px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+.modal-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.modal-msg {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.modal-msg:empty {
+  display: none;
+}
+.modal-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 11px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+.modal-err {
+  color: #e06a6a;
+  font-size: 12.5px;
+  min-height: 16px;
+  margin-bottom: 6px;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.modal-cancel {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.modal-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.modal-choice {
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.modal-choice:hover,
+.modal-cancel:hover {
+  border-color: var(--accent);
+}
+
 .new-profile {
   display: flex;
   gap: 8px;
@@ -532,9 +727,113 @@ body {
   filter: brightness(1.08);
 }
 
-/* Review / Log -------------------------------------------------------- */
+/* Leaderboard (top of the Streak tab) --------------------------------- */
 
-#view-review,
+.leaderboard {
+  margin-bottom: 16px;
+}
+
+.lb-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.lb-sort-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.lb-sort button {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lb-sort button.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  margin-bottom: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+.lb-row.viewing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.lb-rank {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--muted);
+  min-width: 24px;
+  text-align: center;
+  flex: none;
+}
+.lb-main {
+  flex: 1;
+  min-width: 0;
+}
+.lb-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lb-name {
+  font-weight: 700;
+  font-size: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.lb-you {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.lb-substats {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lb-substats .on {
+  color: var(--correct);
+  font-weight: 700;
+}
+
+/* Heading above the per-player streak detail. */
+.streak-detail-head {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 2px 0 10px;
+}
+
+/* Log ----------------------------------------------------------------- */
+
 #view-log {
   overflow-y: auto;
   padding-bottom: 24px;
@@ -550,7 +849,6 @@ body {
   font-size: 14px;
 }
 
-.review-list,
 .log-list {
   display: flex;
   flex-direction: column;
@@ -576,6 +874,14 @@ body {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
+}
+
+/* Answer word + its (missed-game) meaning node, kept together on the left. */
+.card-word-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .badge {
@@ -618,6 +924,44 @@ body {
   font-size: 12px;
   color: var(--muted);
   margin-top: 6px;
+}
+
+/* History: compact coloured replay of a past game, one row per guess. */
+.mini-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 10px 0 2px;
+}
+.mini-row {
+  display: flex;
+  align-items: center;
+}
+.mini-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, 26px);
+  gap: 3px;
+}
+.mini-tile {
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #fff;
+  border-radius: 3px;
+  background: var(--absent);
+}
+.mini-tile.correct { background: var(--correct); }
+.mini-tile.present { background: var(--present); }
+.mini-tile.absent { background: var(--absent); }
+.mini-row .row-node {
+  width: 13px;
+  height: 13px;
+  margin-left: 10px;
 }
 
 .card .def-btn {

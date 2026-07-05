@@ -12,7 +12,7 @@ const API_BASE = (typeof window !== 'undefined' && window.WURDLE_API_BASE) || ''
 
 /* Bump this on any front-end change to confirm a live update reached the device
    (shown small at the bottom of the Streak view). */
-const APP_VERSION = 'v8';
+const APP_VERSION = 'v14';
 
 const KEYBOARD_ROWS = [
   'qwertyuiop'.split(''),
@@ -27,16 +27,16 @@ const els = {
   btnMenu: document.getElementById('btn-menu'),
   navGame: document.getElementById('nav-game'),
   navStreak: document.getElementById('nav-streak'),
-  navReview: document.getElementById('nav-review'),
   navLog: document.getElementById('nav-log'),
 
   viewSetup: document.getElementById('view-setup'),
   viewGame: document.getElementById('view-game'),
   viewStreak: document.getElementById('view-streak'),
-  viewReview: document.getElementById('view-review'),
   viewLog: document.getElementById('view-log'),
 
-  streakContent: document.getElementById('streak-content'),
+  leaderboard: document.getElementById('leaderboard'),
+  streakDetail: document.getElementById('streak-detail'),
+  streakFoot: document.getElementById('streak-foot'),
 
   profileList: document.getElementById('profile-list'),
   newProfileForm: document.getElementById('new-profile-form'),
@@ -50,7 +50,6 @@ const els = {
   resultDefinition: document.getElementById('result-definition'),
   btnNewGame: document.getElementById('btn-new-game'),
 
-  reviewList: document.getElementById('review-list'),
   logList: document.getElementById('log-list'),
   toast: document.getElementById('toast'),
 };
@@ -69,9 +68,18 @@ const app = {
 // --------------------------------------------------------------------------
 
 async function api(path, options = {}) {
+  // `authProfile` selects whose session token to send (defaults to the current
+  // player); it's stripped before reaching fetch.
+  const { authProfile, ...fetchOpts } = options;
+  const pid = authProfile !== undefined ? authProfile : app.profileId;
+  const token = pid ? getToken(pid) : null;
   const res = await fetch(API_BASE + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
+    ...fetchOpts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(fetchOpts.headers || {}),
+    },
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -80,6 +88,115 @@ async function api(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+// --------------------------------------------------------------------------
+// Passkey auth (WebAuthn)
+//
+// A profile becomes "protected" once it has a passkey; entering or playing it
+// then needs a session token obtained by a biometric ceremony. Tokens live in
+// localStorage per profile. Unprotected profiles need nothing (opt-in).
+// --------------------------------------------------------------------------
+
+const WA = typeof window !== 'undefined' ? window.SimpleWebAuthnBrowser : null;
+
+function tokenKey(id) {
+  return 'wurdleToken:' + id;
+}
+function getToken(id) {
+  try {
+    return localStorage.getItem(tokenKey(id));
+  } catch (_) {
+    return null;
+  }
+}
+function setToken(id, t) {
+  try {
+    if (t) localStorage.setItem(tokenKey(id), t);
+    else localStorage.removeItem(tokenKey(id));
+  } catch (_) {}
+}
+
+function passkeysSupported() {
+  return !!(WA && WA.browserSupportsWebAuthn());
+}
+
+function isCancel(err) {
+  return !!(
+    err &&
+    (err.name === 'NotAllowedError' ||
+      err.code === 'ERROR_CEREMONY_ABORTED' ||
+      /abort|cancel|not allowed/i.test(err.message || ''))
+  );
+}
+
+// Register a passkey for a profile (claim/secure it, or add another device).
+// Stores and returns the new session token; throws on failure/cancel.
+async function registerPasskey(profileId) {
+  const opts = await api('/api/auth/register/begin', {
+    method: 'POST',
+    body: JSON.stringify({ profileId }),
+    authProfile: profileId,
+  });
+  const attResp = await WA.startRegistration({ optionsJSON: opts });
+  const res = await api('/api/auth/register/finish', {
+    method: 'POST',
+    body: JSON.stringify({ profileId, response: attResp }),
+    authProfile: profileId,
+  });
+  setToken(profileId, res.token);
+  return res.token;
+}
+
+// Authenticate (unlock) a protected profile. Stores and returns the token.
+async function loginPasskey(profileId) {
+  const opts = await api('/api/auth/login/begin', {
+    method: 'POST',
+    body: JSON.stringify({ profileId }),
+  });
+  const assertion = await WA.startAuthentication({ optionsJSON: opts });
+  const res = await api('/api/auth/login/finish', {
+    method: 'POST',
+    body: JSON.stringify({ profileId, response: assertion }),
+  });
+  setToken(profileId, res.token);
+  return res.token;
+}
+
+// Unlock with a game PIN. Returns true on success.
+async function loginPin(profileId) {
+  const pin = await showPinModal({
+    title: 'Enter your game PIN',
+    message: 'Unlock this account to play.',
+    confirm: 'Unlock',
+  });
+  if (pin == null) return false;
+  try {
+    const res = await api('/api/auth/pin/login', {
+      method: 'POST',
+      body: JSON.stringify({ profileId, pin }),
+    });
+    setToken(profileId, res.token);
+    return true;
+  } catch (err) {
+    toast(err.message || 'Wrong PIN');
+    return false;
+  }
+}
+
+// api() wrapper for gated endpoints: a 401 (missing/expired token) prompts a
+// re-unlock with whatever method the account uses, then retries once.
+async function gatedApi(path, options = {}) {
+  try {
+    return await api(path, options);
+  } catch (err) {
+    if (err.status === 401 && app.profileId) {
+      const data = await api('/api/profiles').catch(() => null);
+      const profile = data && data.profiles.find((p) => p.id === app.profileId);
+      if (profile && (await unlockProfile(profile))) return await api(path, options);
+    }
+    throw err;
+  }
 }
 
 // --------------------------------------------------------------------------
@@ -99,11 +216,11 @@ function toast(message, ms = 1600) {
 // --------------------------------------------------------------------------
 
 function showView(name) {
+  closeWordPopover();
   if (name !== 'game') stopPolling(); // only live-sync the board on the game screen
   els.viewSetup.classList.toggle('hidden', name !== 'setup');
   els.viewGame.classList.toggle('hidden', name !== 'game');
   els.viewStreak.classList.toggle('hidden', name !== 'streak');
-  els.viewReview.classList.toggle('hidden', name !== 'review');
   els.viewLog.classList.toggle('hidden', name !== 'log');
 }
 
@@ -123,14 +240,251 @@ async function openSetup() {
   }
 
   for (const profile of data.profiles) {
+    const row = document.createElement('div');
+    row.className = 'profile-row';
+
     const btn = document.createElement('button');
     btn.className = 'profile-btn';
-    btn.innerHTML = `<span>${escapeHtml(profile.name)}</span><span class="meta">play</span>`;
-    btn.addEventListener('click', () => selectProfile(profile.id, profile.name));
-    els.profileList.appendChild(btn);
+    btn.innerHTML = `<span>${escapeHtml(profile.name)}</span><span class="meta">${
+      profile.locked ? '🔒 locked' : profile.protected ? '🔒 unlock' : 'play'
+    }</span>`;
+    btn.addEventListener('click', () => enterProfile(profile));
+    row.appendChild(btn);
+
+    // Protected → security settings (⚙, incl. change PIN); open → protect (🔓).
+    const sec = document.createElement('button');
+    sec.className = 'secure-btn';
+    sec.textContent = profile.protected ? '⚙' : '🔓';
+    sec.title = profile.protected ? 'Security settings' : 'Protect this account';
+    sec.setAttribute('aria-label', `${profile.protected ? 'Security settings for' : 'Protect'} ${profile.name}`);
+    sec.addEventListener('click', (e) => {
+      e.stopPropagation();
+      profile.protected ? manageProfile(profile) : secureProfile(profile);
+    });
+    row.appendChild(sec);
+
+    els.profileList.appendChild(row);
   }
 
   showView('setup');
+}
+
+// Enter a profile, unlocking first if it's protected.
+async function enterProfile(profile) {
+  if (profile.locked) {
+    toast('This account is locked — ask the owner to unlock it.', 2800);
+    return;
+  }
+  if (profile.protected && !(await unlockProfile(profile))) return;
+  selectProfile(profile.id, profile.name);
+}
+
+// Unlock a protected profile by whatever method it has. Prefers the biometric
+// passkey when this device supports it, falling back to the PIN.
+async function unlockProfile(profile) {
+  if (profile.locked) {
+    toast('This account is locked — ask the owner to unlock it.', 2800);
+    return false;
+  }
+  if (profile.hasPasskey && passkeysSupported()) {
+    try {
+      await loginPasskey(profile.id);
+      return true;
+    } catch (err) {
+      if (profile.hasPin) {
+        toast('Use your game PIN instead', 1400);
+        return await loginPin(profile.id);
+      }
+      toast(isCancel(err) ? 'Unlock cancelled' : err.message || 'Could not unlock');
+      return false;
+    }
+  }
+  if (profile.hasPin) return await loginPin(profile.id);
+  toast('This device can’t unlock this account');
+  return false;
+}
+
+// Protect an open profile — choose a passkey (if supported) or a game PIN.
+async function secureProfile(profile) {
+  let method = 'pin';
+  if (passkeysSupported()) {
+    method = await chooseModal({
+      title: `Secure “${profile.name}”`,
+      message: 'How do you want to protect this account?',
+      options: [
+        { key: 'passkey', label: '👆 Face ID / fingerprint' },
+        { key: 'pin', label: '🔢 A game PIN' },
+      ],
+    });
+  }
+  if (!method) return;
+  if (method === 'passkey') {
+    try {
+      await registerPasskey(profile.id);
+      toast(`${profile.name} secured 🔒`, 2200);
+      selectProfile(profile.id, profile.name);
+    } catch (err) {
+      toast(isCancel(err) ? 'Setup cancelled' : err.message || 'Could not set up passkey');
+    }
+    return;
+  }
+  const pin = await showPinModal({
+    title: `Set a game PIN for “${profile.name}”`,
+    message: 'A new secret just for this game — not your phone or computer passcode.',
+    confirm: 'Set PIN',
+    requireConfirm: true,
+  });
+  if (pin == null) return;
+  try {
+    const res = await api('/api/auth/pin/set', {
+      method: 'POST',
+      body: JSON.stringify({ profileId: profile.id, pin }),
+      authProfile: profile.id,
+    });
+    setToken(profile.id, res.token);
+    toast(`${profile.name} secured 🔒`, 2200);
+    selectProfile(profile.id, profile.name);
+  } catch (err) {
+    toast(err.message || 'Could not set PIN');
+  }
+}
+
+// Security settings for a protected profile: change/set/remove the PIN, add a
+// passkey. Requires unlocking the account first.
+async function manageProfile(profile) {
+  if (!getToken(profile.id) && !(await unlockProfile(profile))) return;
+  const action = await chooseModal({
+    title: `“${profile.name}” — security`,
+    options: [
+      { key: 'changepin', label: profile.hasPin ? '🔢 Change game PIN' : '🔢 Set a game PIN' },
+      ...(passkeysSupported() && !profile.hasPasskey
+        ? [{ key: 'addpasskey', label: '👆 Add Face ID / fingerprint' }]
+        : []),
+      ...(profile.hasPin ? [{ key: 'removepin', label: '🗑 Remove PIN' }] : []),
+    ],
+  });
+  if (!action) return;
+  try {
+    if (action === 'changepin') {
+      const pin = await showPinModal({
+        title: 'Set a new game PIN',
+        message: 'A secret just for this game.',
+        confirm: 'Save',
+        requireConfirm: true,
+      });
+      if (pin == null) return;
+      const res = await api('/api/auth/pin/set', {
+        method: 'POST',
+        body: JSON.stringify({ profileId: profile.id, pin }),
+        authProfile: profile.id,
+      });
+      setToken(profile.id, res.token);
+      toast('PIN updated 🔒');
+    } else if (action === 'addpasskey') {
+      await registerPasskey(profile.id);
+      toast('Passkey added 🔒');
+    } else if (action === 'removepin') {
+      await api('/api/auth/pin/remove', {
+        method: 'POST',
+        body: JSON.stringify({ profileId: profile.id }),
+        authProfile: profile.id,
+      });
+      toast('PIN removed');
+    }
+    openSetup(); // refresh the lock indicators
+  } catch (err) {
+    toast(isCancel(err) ? 'Cancelled' : err.message || 'Could not update security');
+  }
+}
+
+// --------------------------------------------------------------------------
+// Modals (PIN entry / set, and method choice)
+// --------------------------------------------------------------------------
+
+function showPinModal({ title, message, confirm = 'OK', requireConfirm = false }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal">' +
+      '<h3 class="modal-title"></h3>' +
+      '<p class="modal-msg"></p>' +
+      '<input class="modal-input pin1" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Game PIN" />' +
+      (requireConfirm
+        ? '<input class="modal-input pin2" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Repeat PIN" />'
+        : '') +
+      '<div class="modal-err"></div>' +
+      '<div class="modal-actions"><button class="modal-cancel">Cancel</button><button class="modal-ok primary"></button></div>' +
+      '</div>';
+    overlay.querySelector('.modal-title').textContent = title;
+    overlay.querySelector('.modal-msg').textContent = message || '';
+    overlay.querySelector('.modal-ok').textContent = confirm;
+    document.body.appendChild(overlay);
+
+    const pin1 = overlay.querySelector('.pin1');
+    const pin2 = overlay.querySelector('.pin2');
+    const err = overlay.querySelector('.modal-err');
+    setTimeout(() => pin1.focus(), 50);
+
+    const close = (val) => {
+      overlay.remove();
+      resolve(val);
+    };
+    const submit = () => {
+      const v = pin1.value;
+      if (v.length < 4) {
+        err.textContent = 'At least 4 characters.';
+        return;
+      }
+      if (requireConfirm && v !== pin2.value) {
+        err.textContent = 'The PINs don’t match.';
+        return;
+      }
+      close(v);
+    };
+    overlay.querySelector('.modal-cancel').addEventListener('click', () => close(null));
+    overlay.querySelector('.modal-ok').addEventListener('click', submit);
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close(null);
+    });
+    pin1.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') (requireConfirm ? pin2.focus() : submit());
+    });
+    if (pin2) pin2.addEventListener('keydown', (e) => e.key === 'Enter' && submit());
+  });
+}
+
+function chooseModal({ title, message, options }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML =
+      '<div class="modal">' +
+      '<h3 class="modal-title"></h3>' +
+      '<p class="modal-msg"></p>' +
+      '<div class="modal-choices">' +
+      options
+        .map((o) => `<button class="modal-choice" data-key="${escapeHtml(o.key)}">${escapeHtml(o.label)}</button>`)
+        .join('') +
+      '</div>' +
+      '<div class="modal-actions"><button class="modal-cancel">Cancel</button></div>' +
+      '</div>';
+    overlay.querySelector('.modal-title').textContent = title;
+    overlay.querySelector('.modal-msg').textContent = message || '';
+    document.body.appendChild(overlay);
+
+    const close = (val) => {
+      overlay.remove();
+      resolve(val);
+    };
+    overlay.querySelectorAll('.modal-choice').forEach((b) =>
+      b.addEventListener('click', () => close(b.dataset.key)),
+    );
+    overlay.querySelector('.modal-cancel').addEventListener('click', () => close(null));
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close(null);
+    });
+  });
 }
 
 function selectProfile(id, name) {
@@ -168,11 +522,11 @@ async function startGameView() {
   app.current = '';
   app.animateRow = -1;
   try {
-    const data = await api(`/api/active?profileId=${encodeURIComponent(app.profileId)}`);
+    const data = await gatedApi(`/api/active?profileId=${encodeURIComponent(app.profileId)}`);
     if (data.board) {
       app.board = data.board;
     } else {
-      const created = await api('/api/new-game', {
+      const created = await gatedApi('/api/new-game', {
         method: 'POST',
         body: JSON.stringify({ profileId: app.profileId }),
       });
@@ -195,7 +549,7 @@ async function newGame() {
   if (app.busy) return;
   app.busy = true;
   try {
-    const created = await api('/api/new-game', {
+    const created = await gatedApi('/api/new-game', {
       method: 'POST',
       body: JSON.stringify({ profileId: app.profileId }),
     });
@@ -219,6 +573,7 @@ function isPlaying() {
 }
 
 function renderBoard() {
+  closeWordPopover(); // the board is being rebuilt — any open node popover is stale
   const { maxGuesses, wordLength, guesses } = app.board;
   els.board.innerHTML = '';
 
@@ -241,6 +596,15 @@ function renderBoard() {
         tile.classList.add('filled');
       }
       row.appendChild(tile);
+    }
+
+    if (submitted) {
+      // A glowing node at the end of each guessed row opens that word's meaning
+      // — so every guess is reviewable, not just the answer at the end.
+      const node = makeWordNode(submitted.guess);
+      // On a freshly-revealed row, hold the node back until the tile flips finish.
+      if (r === app.animateRow) node.classList.add('node-delayed');
+      row.appendChild(node);
     }
 
     if (submitted && r === app.animateRow) row.classList.add('reveal');
@@ -320,7 +684,7 @@ async function submitGuess() {
   app.busy = true;
   const guess = app.current;
   try {
-    const data = await api('/api/guess', {
+    const data = await gatedApi('/api/guess', {
       method: 'POST',
       body: JSON.stringify({ profileId: app.profileId, guess }),
     });
@@ -380,6 +744,135 @@ function updateResultBanner() {
   } else {
     loadDefinitionInto(els.resultDefinition, app.board.answer);
   }
+}
+
+// --------------------------------------------------------------------------
+// Word node + meaning popover
+//
+// A small glowing node sits at the end of every guessed row (on the live board
+// and in History). Tapping it opens a floating box with that word's meaning;
+// tapping anywhere else, scrolling, typing, or leaving the view closes it.
+// --------------------------------------------------------------------------
+
+let popoverEl = null;
+let popoverAnchor = null;
+const defCache = new Map(); // word -> definition object, or null when undefined (404)
+
+function makeWordNode(word) {
+  const node = document.createElement('button');
+  node.type = 'button';
+  node.className = 'row-node';
+  node.title = 'Tap for the meaning';
+  node.setAttribute('aria-label', `Show the meaning of ${String(word).toUpperCase()}`);
+  node.addEventListener('click', (e) => {
+    e.stopPropagation();
+    togglePopover(word, node);
+  });
+  return node;
+}
+
+function togglePopover(word, anchor) {
+  if (popoverEl && popoverAnchor === anchor) closeWordPopover();
+  else openWordPopover(word, anchor);
+}
+
+function closeWordPopover() {
+  if (!popoverEl) return;
+  popoverEl.remove();
+  popoverEl = null;
+  popoverAnchor = null;
+  document.removeEventListener('pointerdown', onPopoverOutside, true);
+  window.removeEventListener('scroll', closeWordPopover, true);
+  window.removeEventListener('resize', closeWordPopover);
+}
+
+// Tapping anywhere outside the popover (and outside the node that opened it,
+// whose own click toggles it) closes it.
+function onPopoverOutside(e) {
+  if (!popoverEl) return;
+  if (popoverEl.contains(e.target)) return;
+  if (popoverAnchor && popoverAnchor.contains(e.target)) return;
+  closeWordPopover();
+}
+
+async function openWordPopover(word, anchor) {
+  closeWordPopover();
+  const el = document.createElement('div');
+  el.className = 'word-popover';
+  el.innerHTML = '<div class="word-popover-inner"><span class="spinner">Looking up…</span></div>';
+  document.body.appendChild(el);
+  popoverEl = el;
+  popoverAnchor = anchor;
+  document.addEventListener('pointerdown', onPopoverOutside, true);
+  window.addEventListener('scroll', closeWordPopover, true);
+  window.addEventListener('resize', closeWordPopover);
+  positionPopover(el, anchor);
+
+  const inner = el.querySelector('.word-popover-inner');
+  try {
+    const def = await fetchDefinition(word);
+    if (popoverEl !== el) return; // closed or replaced while the lookup was in flight
+    if (def) {
+      renderDefinition(inner, def);
+    } else {
+      inner.innerHTML =
+        `<div class="word-popover-none"><span class="wp-word">${escapeHtml(
+          String(word).toUpperCase(),
+        )}</span><span class="spinner">No definition available for this word.</span></div>`;
+    }
+  } catch (err) {
+    if (popoverEl !== el) return;
+    inner.innerHTML = `<span class="spinner">${escapeHtml(err.message)}</span>`;
+  }
+  positionPopover(el, anchor); // content height changed — re-clamp to the viewport
+}
+
+async function fetchDefinition(word) {
+  const key = String(word).toLowerCase();
+  if (defCache.has(key)) return defCache.get(key);
+  try {
+    const data = await api(`/api/define?word=${encodeURIComponent(key)}`);
+    const def = data.definition || null;
+    defCache.set(key, def);
+    return def;
+  } catch (err) {
+    if (err.status === 404) {
+      defCache.set(key, null); // a guess-valid word with no definition — remember that
+      return null;
+    }
+    throw err; // transient/network error — don't cache; let a retry try again
+  }
+}
+
+// Place the floating box near its node but always fully on-screen, clearing any
+// notch / rounded-corner safe-area insets.
+function positionPopover(el, anchor) {
+  const a = anchor.getBoundingClientRect();
+  const cs = getComputedStyle(document.documentElement);
+  const inset = (name) => parseFloat(cs.getPropertyValue(name)) || 0;
+  const m = 8;
+  const minX = m + inset('--safe-area-inset-left');
+  const maxX = window.innerWidth - m - inset('--safe-area-inset-right');
+  const minY = m + inset('--safe-area-inset-top');
+  const maxY = window.innerHeight - m - inset('--safe-area-inset-bottom');
+
+  // Set the width explicitly rather than measuring it — a content-driven width
+  // settles a frame late, and clamping against a half-measured width pushed the
+  // box partly off-screen. With a known width the horizontal clamp is exact.
+  const w = Math.min(360, maxX - minX);
+  el.style.width = w + 'px';
+  const h = el.getBoundingClientRect().height; // height still depends on wrapping
+
+  let left = a.left + a.width / 2 - w / 2;
+  left = Math.max(minX, Math.min(left, maxX - w));
+
+  let top = a.bottom + 8; // prefer just below the node
+  if (top + h > maxY) {
+    const above = a.top - 8 - h;
+    top = above >= minY ? above : Math.max(minY, maxY - h);
+  }
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
 }
 
 // --------------------------------------------------------------------------
@@ -482,58 +975,6 @@ async function loadDefinitionInto(container, word) {
 }
 
 // --------------------------------------------------------------------------
-// Review
-// --------------------------------------------------------------------------
-
-async function openReview() {
-  showView('review');
-  els.reviewList.innerHTML = '<p class="spinner">Loading…</p>';
-  try {
-    const data = await api(`/api/review?profileId=${encodeURIComponent(app.profileId)}`);
-    if (!data.words.length) {
-      els.reviewList.innerHTML =
-        '<p class="empty">No words yet. Finish a game and they\'ll show up here.</p>';
-      return;
-    }
-    els.reviewList.innerHTML = '';
-    for (const w of data.words) els.reviewList.appendChild(reviewCard(w));
-  } catch (err) {
-    els.reviewList.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
-  }
-}
-
-function reviewCard(w) {
-  const card = document.createElement('div');
-  card.className = 'card';
-
-  const badge = w.learned
-    ? '<span class="badge learned">learned ✓</span>'
-    : '<span class="badge missed">not yet</span>';
-
-  card.innerHTML =
-    `<div class="card-head">` +
-    `<span class="card-word">${escapeHtml(w.word)}</span>${badge}</div>`;
-
-  const defBox = document.createElement('div');
-  defBox.className = 'def-box';
-  card.appendChild(defBox);
-
-  if (w.definition) {
-    renderDefinition(defBox, w.definition);
-  } else {
-    defBox.innerHTML = '<span class="spinner">No definition available for this word.</span>';
-  }
-
-  if (w.lastPlayedAt) {
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    meta.textContent = `Last played ${formatDate(w.lastPlayedAt)}`;
-    card.appendChild(meta);
-  }
-  return card;
-}
-
-// --------------------------------------------------------------------------
 // Live sync (co-op): poll the shared board so a partner's guess appears
 // automatically — no need to leave and re-enter the screen.
 // --------------------------------------------------------------------------
@@ -591,6 +1032,12 @@ async function pollOnce() {
     data = await api(`/api/active?profileId=${encodeURIComponent(app.profileId)}`, {
       signal: ctrl.signal,
     });
+  } catch (err) {
+    if (err && err.status === 401) {
+      stopPolling(); // session expired — stop; the next interaction will re-unlock
+      return;
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
   }
@@ -634,17 +1081,122 @@ function updateTurnStatus() {
 }
 
 // --------------------------------------------------------------------------
-// Streak
+// Streak + leaderboard
+//
+// The Streak tab shows a leaderboard of all players (tap a metric to re-rank)
+// on top, and one player's full streak page below. Tapping a player loads their
+// streak — so everyone can see everyone's progress for a friendly competition.
 // --------------------------------------------------------------------------
+
+// Ranking metrics. Default is "best" (all-time best streak) — current streak
+// makes a poor default since it resets to 0 on any loss.
+const LB_METRICS = [
+  { key: 'best', label: 'Best 🔥' },
+  { key: 'current', label: 'Now 🔥' },
+  { key: 'winRate', label: 'Win %' },
+  { key: 'totalWon', label: 'Solved' },
+];
+let lbPlayers = [];
+let lbSort = 'best';
+let lbViewingId = null; // whose streak detail is shown below
 
 async function openStreak() {
   showView('streak');
-  els.streakContent.innerHTML = '<p class="spinner">Loading…</p>';
+  els.leaderboard.innerHTML = '<p class="spinner">Loading…</p>';
+  els.streakDetail.innerHTML = '';
+  els.streakFoot.innerHTML = '';
   try {
-    const data = await api(`/api/stats?profileId=${encodeURIComponent(app.profileId)}`);
-    renderStreak(data.stats);
+    const data = await api('/api/leaderboard');
+    lbPlayers = data.players || [];
+    renderLeaderboard();
+    // Default the detail to the current player.
+    await loadPlayerStreak(app.profileId, app.profileName, true);
   } catch (err) {
-    els.streakContent.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
+    els.leaderboard.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
+  }
+  els.streakFoot.innerHTML = versionTag();
+}
+
+function sortedLbPlayers() {
+  return lbPlayers.slice().sort((a, b) => {
+    const av = a[lbSort] ?? -1;
+    const bv = b[lbSort] ?? -1;
+    if (bv !== av) return bv - av; // higher is better for every current metric
+    // Tiebreaks: best streak, then total solved, then name.
+    if (b.best !== a.best) return b.best - a.best;
+    if (b.totalWon !== a.totalWon) return b.totalWon - a.totalWon;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function renderLeaderboard() {
+  const players = sortedLbPlayers();
+  const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`);
+  const fmtAvg = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
+
+  // A small chip for each substat; the active sort metric is highlighted.
+  const stat = (on, html) => `<span class="${on ? 'on' : ''}">${html}</span>`;
+
+  const sortBar =
+    '<div class="lb-sort"><span class="lb-sort-label">Rank by</span>' +
+    LB_METRICS.map(
+      (m) =>
+        `<button type="button" data-sort="${m.key}" class="${
+          lbSort === m.key ? 'active' : ''
+        }">${m.label}</button>`,
+    ).join('') +
+    '</div>';
+
+  const rows = players
+    .map((p, i) => {
+      const you = p.id === app.profileId ? '<span class="lb-you">you</span>' : '';
+      const substats =
+        stat(lbSort === 'current', `🔥 ${p.current}`) +
+        ' · ' +
+        stat(lbSort === 'best', `best ${p.best}`) +
+        ' · ' +
+        stat(lbSort === 'winRate', `${p.winRate}%`) +
+        ' · ' +
+        stat(lbSort === 'totalWon', `${p.totalWon}/${p.totalPlayed}`) +
+        ' · ' +
+        `avg ${fmtAvg(p.avgGuesses)}`;
+      return (
+        `<button type="button" class="lb-row ${p.id === lbViewingId ? 'viewing' : ''}" data-id="${escapeHtml(
+          p.id,
+        )}" data-name="${escapeHtml(p.name)}">` +
+        `<span class="lb-rank">${medal(i)}</span>` +
+        `<span class="lb-main"><span class="lb-name-line"><span class="lb-name">${escapeHtml(
+          p.name,
+        )}</span>${you}</span><span class="lb-substats">${substats}</span></span>` +
+        `</button>`
+      );
+    })
+    .join('');
+
+  els.leaderboard.innerHTML = sortBar + rows;
+
+  for (const btn of els.leaderboard.querySelectorAll('.lb-sort button')) {
+    btn.addEventListener('click', () => {
+      lbSort = btn.dataset.sort;
+      renderLeaderboard();
+    });
+  }
+  for (const row of els.leaderboard.querySelectorAll('.lb-row')) {
+    row.addEventListener('click', () =>
+      loadPlayerStreak(row.dataset.id, row.dataset.name, row.dataset.id === app.profileId),
+    );
+  }
+}
+
+async function loadPlayerStreak(id, name, isYou) {
+  lbViewingId = id;
+  renderLeaderboard(); // re-highlight the row being viewed
+  els.streakDetail.innerHTML = '<p class="spinner">Loading…</p>';
+  try {
+    const data = await api(`/api/stats?profileId=${encodeURIComponent(id)}`);
+    renderStreak(data.stats, { name, isYou });
+  } catch (err) {
+    els.streakDetail.innerHTML = `<p class="empty">${escapeHtml(err.message)}</p>`;
   }
 }
 
@@ -751,12 +1303,22 @@ function olderAccordionsHtml(games) {
   return html;
 }
 
-function renderStreak(stats) {
+function renderStreak(stats, opts = {}) {
   const { current, best, totalPlayed, totalWon, history } = stats;
+  const head = opts.name
+    ? `<div class="streak-detail-head">${escapeHtml(opts.name)}${
+        opts.isYou ? ' (you)' : ''
+      }${opts.isYou ? '' : '’s streak'}</div>`
+    : '';
 
   if (!totalPlayed) {
-    els.streakContent.innerHTML =
-      '<p class="empty">No games yet. Solve a word to start your streak. 🔥</p>' + versionTag();
+    els.streakDetail.innerHTML =
+      head +
+      `<p class="empty">${
+        opts.isYou
+          ? 'No games yet. Solve a word to start your streak. 🔥'
+          : 'No games played yet.'
+      }</p>`;
     return;
   }
 
@@ -786,7 +1348,7 @@ function renderStreak(stats) {
     else older.push(g);
   }
 
-  let html = hero;
+  let html = head + hero;
 
   html +=
     `<div class="streak-section">` +
@@ -804,8 +1366,7 @@ function renderStreak(stats) {
       `</div>`;
   }
 
-  html += versionTag();
-  els.streakContent.innerHTML = html;
+  els.streakDetail.innerHTML = html;
 }
 
 // --------------------------------------------------------------------------
@@ -816,7 +1377,7 @@ async function openLog() {
   showView('log');
   els.logList.innerHTML = '<p class="spinner">Loading…</p>';
   try {
-    const data = await api(`/api/log?profileId=${encodeURIComponent(app.profileId)}`);
+    const data = await gatedApi(`/api/log?profileId=${encodeURIComponent(app.profileId)}`);
     if (!data.entries.length) {
       els.logList.innerHTML = '<p class="empty">No games played yet.</p>';
       return;
@@ -837,11 +1398,52 @@ function logCard(entry) {
     : '<span class="badge lost">missed</span>';
   card.innerHTML =
     `<div class="card-head">` +
-    `<span class="card-word">${escapeHtml(entry.word)}</span>${badge}</div>` +
-    `<div class="meta">${formatDate(entry.playedAt)} · guesses: ${entry.guesses
-      .map((g) => escapeHtml(g))
-      .join(', ')}</div>`;
+    `<span class="card-word-wrap"><span class="card-word">${escapeHtml(entry.word)}</span></span>` +
+    `${badge}</div>`;
+
+  // On a missed game the answer never appears as a guess row, so attach a node to
+  // the answer word itself — that's the word you didn't get, the one most worth
+  // learning. (On a win the answer is already the last guess row, which has its
+  // own node.)
+  if (!won) {
+    card.querySelector('.card-word-wrap').appendChild(makeWordNode(entry.word));
+  }
+
+  // Replay the game tile-for-tile; each row's node opens that word's meaning.
+  // Tolerate the legacy shape (guesses as plain strings) in case the page is
+  // talking to a server that predates the {guess, result} change — the tiles
+  // just render uncoloured until that server is updated.
+  const grid = document.createElement('div');
+  grid.className = 'mini-grid';
+  for (const g of entry.guesses || []) {
+    grid.appendChild(miniRowEl(typeof g === 'string' ? { guess: g, result: [] } : g));
+  }
+  card.appendChild(grid);
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = formatDate(entry.playedAt);
+  card.appendChild(meta);
   return card;
+}
+
+// A compact coloured replay of one guess (the green/yellow/grey tiles) followed
+// by the same glowing meaning node used on the live board.
+function miniRowEl(g) {
+  const row = document.createElement('div');
+  row.className = 'mini-row';
+
+  const tiles = document.createElement('div');
+  tiles.className = 'mini-tiles';
+  for (let c = 0; c < g.guess.length; c++) {
+    const t = document.createElement('div');
+    t.className = 'mini-tile ' + ((g.result && g.result[c]) || 'absent');
+    t.textContent = g.guess[c];
+    tiles.appendChild(t);
+  }
+  row.appendChild(tiles);
+  row.appendChild(makeWordNode(g.guess));
+  return row;
 }
 
 // --------------------------------------------------------------------------
@@ -915,10 +1517,6 @@ els.navStreak.addEventListener('click', () => {
   if (app.profileId) openStreak();
   else openSetup();
 });
-els.navReview.addEventListener('click', () => {
-  if (app.profileId) openReview();
-  else openSetup();
-});
 els.navLog.addEventListener('click', () => {
   if (app.profileId) openLog();
   else openSetup();
@@ -926,6 +1524,7 @@ els.navLog.addEventListener('click', () => {
 els.btnNewGame.addEventListener('click', newGame);
 
 document.addEventListener('keydown', (e) => {
+  if (popoverEl) closeWordPopover();
   if (els.viewGame.classList.contains('hidden')) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') handleKey('enter');
@@ -956,10 +1555,14 @@ document.addEventListener('visibilitychange', () => {
     /* server unreachable — fall through to setup, which will surface it */
   }
 
-  const known = data && data.profiles.some((p) => p.id === app.profileId);
+  const known = data && data.profiles.find((p) => p.id === app.profileId);
   if (app.profileId && known) {
     els.playerName.textContent = app.profileName || 'Player';
-    startGameView();
+    // A protected profile with no stored token must be unlocked first; send the
+    // user to the picker (tapping it runs the biometric ceremony). With a token,
+    // go straight in — gatedApi will re-prompt only if it has expired.
+    if (known.protected && !getToken(app.profileId)) openSetup();
+    else startGameView();
   } else {
     openSetup();
   }
