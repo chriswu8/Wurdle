@@ -12,7 +12,7 @@ const API_BASE = (typeof window !== 'undefined' && window.WURDLE_API_BASE) || ''
 
 /* Bump this on any front-end change to confirm a live update reached the device
    (shown small at the bottom of the Streak view). */
-const APP_VERSION = 'v14';
+const APP_VERSION = 'v15';
 
 const KEYBOARD_ROWS = [
   'qwertyuiop'.split(''),
@@ -58,7 +58,11 @@ const app = {
   profileId: localStorage.getItem('wurdleProfileId') || null,
   profileName: localStorage.getItem('wurdleProfileName') || null,
   board: null,
-  current: '',
+  // The row being typed, one slot per column ('' = empty). Slots can be filled
+  // out of order: tapping a tile selects it (`edit`) so the next letter lands
+  // there, e.g. to change one letter without retyping the ones after it.
+  current: [],
+  edit: null, // { row, col } of the selected tile in the current row, or null
   busy: false,
   animateRow: -1,
 };
@@ -519,7 +523,7 @@ els.newProfileForm.addEventListener('submit', async (e) => {
 async function startGameView() {
   showView('game');
   els.playerName.textContent = app.profileName || 'Player';
-  app.current = '';
+  clearCurrent();
   app.animateRow = -1;
   try {
     const data = await gatedApi(`/api/active?profileId=${encodeURIComponent(app.profileId)}`);
@@ -554,7 +558,7 @@ async function newGame() {
       body: JSON.stringify({ profileId: app.profileId }),
     });
     app.board = created.board;
-    app.current = '';
+    clearCurrent();
     app.animateRow = -1;
     renderBoard();
     renderKeyboard();
@@ -572,10 +576,33 @@ function isPlaying() {
   return app.board && app.board.status === 'playing';
 }
 
+function clearCurrent() {
+  app.current = [];
+  app.edit = null;
+}
+
+function currentWord() {
+  const len = app.board.wordLength;
+  const letters = Array.from({ length: len }, (_, c) => app.current[c] || '');
+  return letters.every(Boolean) ? letters.join('') : null; // null until every slot is filled
+}
+
+// Tap a tile in the row being typed to select it (tap again to deselect); the
+// next letter typed replaces that tile's letter.
+function selectTile(col) {
+  if (!isPlaying() || app.busy) return;
+  const row = app.board.guesses.length;
+  app.edit = app.edit && app.edit.row === row && app.edit.col === col ? null : { row, col };
+  renderBoard();
+}
+
 function renderBoard() {
   closeWordPopover(); // the board is being rebuilt — any open node popover is stale
   const { maxGuesses, wordLength, guesses } = app.board;
   els.board.innerHTML = '';
+  // A selection only lives on the row being typed; drop it once that row is
+  // submitted (by us, or by a partner via live sync) or the game ends.
+  if (app.edit && (app.edit.row !== guesses.length || !isPlaying())) app.edit = null;
 
   for (let r = 0; r < maxGuesses; r++) {
     const row = document.createElement('div');
@@ -583,6 +610,7 @@ function renderBoard() {
 
     const submitted = guesses[r];
     const isCurrentRow = !submitted && r === guesses.length && isPlaying();
+    if (isCurrentRow) row.classList.add('current');
 
     for (let c = 0; c < wordLength; c++) {
       const tile = document.createElement('div');
@@ -591,9 +619,17 @@ function renderBoard() {
       if (submitted) {
         tile.textContent = submitted.guess[c];
         tile.classList.add('filled', submitted.result[c]);
-      } else if (isCurrentRow && c < app.current.length) {
-        tile.textContent = app.current[c];
-        tile.classList.add('filled');
+      } else if (isCurrentRow) {
+        if (app.current[c]) {
+          tile.textContent = app.current[c];
+          tile.classList.add('filled');
+        }
+        const selected = !!app.edit && app.edit.col === c;
+        tile.classList.toggle('editing', selected);
+        tile.setAttribute('role', 'button');
+        tile.setAttribute('aria-label', `Letter ${c + 1}${app.current[c] ? `: ${app.current[c]}` : ', empty'}`);
+        tile.setAttribute('aria-pressed', String(selected));
+        tile.addEventListener('click', () => selectTile(c));
       }
       row.appendChild(tile);
     }
@@ -655,13 +691,38 @@ function renderKeyboard() {
 function handleKey(key) {
   if (!isPlaying() || app.busy) return;
 
+  const len = app.board.wordLength;
   if (key === 'enter') return submitGuess();
-  if (key === 'back') {
-    app.current = app.current.slice(0, -1);
+  if (key === 'escape') {
+    app.edit = null;
     return renderBoard();
   }
-  if (/^[a-z]$/.test(key) && app.current.length < app.board.wordLength) {
-    app.current += key;
+  if (key === 'back') {
+    if (app.edit) {
+      // Clear the selected tile but keep it selected, ready for its new letter;
+      // a second backspace on the now-empty tile deselects it.
+      if (app.current[app.edit.col]) app.current[app.edit.col] = '';
+      else app.edit = null;
+    } else {
+      for (let c = len - 1; c >= 0; c--) {
+        if (app.current[c]) {
+          app.current[c] = '';
+          break;
+        }
+      }
+    }
+    return renderBoard();
+  }
+  if (/^[a-z]$/.test(key)) {
+    let col;
+    if (app.edit) {
+      col = app.edit.col; // replace the selected tile, then go back to normal typing
+      app.edit = null;
+    } else {
+      col = Array.from({ length: len }, (_, c) => c).find((c) => !app.current[c]);
+      if (col === undefined) return; // row full
+    }
+    app.current[col] = key;
     renderBoard();
   }
 }
@@ -675,14 +736,14 @@ function shakeCurrentRow() {
 
 async function submitGuess() {
   if (app.busy || !isPlaying()) return;
-  if (app.current.length < app.board.wordLength) {
+  const guess = currentWord();
+  if (!guess) {
     shakeCurrentRow();
     toast('Not enough letters');
     return;
   }
 
   app.busy = true;
-  const guess = app.current;
   try {
     const data = await gatedApi('/api/guess', {
       method: 'POST',
@@ -690,7 +751,7 @@ async function submitGuess() {
     });
     app.animateRow = data.board.guesses.length - 1;
     app.board = data.board;
-    app.current = '';
+    clearCurrent();
     renderBoard();
 
     // Colour the keyboard only after the flip animation finishes. Keep `busy`
@@ -708,7 +769,7 @@ async function submitGuess() {
       // Not a real word — reject it: shake the row, then clear it to try again.
       toast('Not in the word list');
       setTimeout(() => {
-        app.current = '';
+        clearCurrent();
         renderBoard();
         app.busy = false;
       }, 450);
@@ -1529,6 +1590,7 @@ document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === 'Enter') handleKey('enter');
   else if (e.key === 'Backspace') handleKey('back');
+  else if (e.key === 'Escape') handleKey('escape');
   else if (/^[a-zA-Z]$/.test(e.key)) handleKey(e.key.toLowerCase());
 });
 
