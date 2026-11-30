@@ -1,0 +1,19 @@
+# Hand-written guess definitions. Each block replaces the generated entry for
+# its word in 5LetterWordsGuessDefinitions.txt (or adds the word as a valid
+# guess). Same format as that file; blocks are separated by a blank line.
+# Rebuild with tools/build-guess-definitions.py after editing.
+
+hyper
+adjective
+Definition: (informal) Very excited, energetic, or unable to keep still; hyperactive.
+Examples:
+1. The kids were hyper after all that birthday cake.
+2. He gets a bit hyper before a big game.
+3. Too much coffee makes me hyper.
+
+fiver
+noun
+Definition: (informal) A five-pound or five-dollar banknote.
+Examples:
+1. Can you lend me a fiver until Friday?
+2. I found a fiver in my old coat pocket.

@@ -21,3 +21,6 @@ ImagesForDebugging/
 
 # Logs
 *.log
+
+# Python bytecode (from the tools/ scripts)
+__pycache__/

@@ -1,0 +1,432 @@
+# Hand-written Mandarin for guess words no dictionary source translates (or
+# translates badly). One line per word, either:
+#   word 中文1；中文2（note）          <- POS and pinyin are filled in by the builder
+#   word [名词] 中文1；中文2 (pin yin1; pin yin2).   <- used exactly as written
+# Translations follow the English definition shown in
+# 5LetterWordsGuessDefinitions.txt. Rebuild with tools/build-guess-definitions.py.
+
+abmho 绝对姆欧
+aboma 巨蟒
+aboon 在……上面
+acmic 顶峰的
+acned 长粉刺的
+admin 行政；管理
+adoze 打瞌睡的
+agist 代人放牧
+agmas 软腭鼻音符号（agma 的复数）
+airns 熨烫（airn 的第三人称单数）
+aitch 字母H
+ajiva 非生命体（耆那教）
+alant 猎犬（alaunt 的变体）
+alcid 海雀
+allod 自主地
+almud 旧时干量单位
+anlas 短剑（anlace 的变体）
+areic 面积的
+arval 猎狐赏钱；葬礼麦酒
+atmas 灵魂；自我（atma 的复数）
+avast 停住；别动
+axled 有轴的
+ayins 希伯来字母（ayin 的复数）
+azlon 再生蛋白纤维
+baals 巴力神（baal 的复数）
+babel 嘈杂声；混乱
+babus 先生（babu 的复数）
+baffs 击打；时髦衣服（baff 的第三人称单数）
+battu 击腿的（芭蕾）
+bawty 狗
+becap 戴帽子
+beigy 米色的
+bemix 混合
+beths 希伯来字母（beth 的复数）
+bevor 护颈甲
+bewig 给……戴假发
+bhoot 鬼魂
+bigly 宜居的；令人愉快的
+biker 摩托车手；骑自行车的人
+bimah 讲经台
+bimas 讲经台（bima 的复数）
+birks 桦树（birk 的复数）
+birse 鬃毛
+bitey 辛辣的；爱咬人的
+blimy 哎呀；天哪
+blype 薄膜；小片皮
+bolti 尼罗罗非鱼
+bombe 冰淇淋甜点
+bosie 曲线球（板球）
+brava 好极了；喝彩
+braza 旧时长度单位
+brens 燃烧（bren 的第三人称单数）
+brony 小马宝莉男粉丝
+brosy 健壮的；半流质的
+buffi 喜剧演员（buffo 的复数）
+bundt 中空环形烤模
+cames 铅条（came 的复数）
+caphs 希伯来字母（caph 的复数）
+carrs 沼泽林（carr 的复数）
+casas 房子（casa 的复数）
+casky 像酒桶的
+cavie 鸡笼
+ceorl 自由农民
+cepes 牛肝菌（cepe 的复数）
+chays 印度茜草（chay 的复数）
+cheth 希伯来字母
+cholo 墨西哥裔帮派成员
+clags 粘住（clag 的第三人称单数）
+clour 打击；田地
+clxxv 一百七十五
+clxxx 一百八十
+coled 共同领导（colead 的过去式和过去分词）
+conus 圆锥
+coofs 傻瓜（coof 的复数）
+cotan 余切
+coyol 刺棕榈
+crepy 起皱的
+curfs 锯缝（curf 的复数）
+cxxxv 一百三十五
+dahls 木豆（dahl 的复数）
+darer 敢作敢为的人
+datto 头人
+daube 炖肉
+denar 第纳尔
+derat 灭鼠
+dexes 右旋安非他明（dex 的复数）
+dhava 印度胶树
+didie 尿布
+dimes 一角硬币（dime 的复数）
+disme 一角硬币；十分之一
+donas 女士（dona 的复数）
+dormy 领先的；宿舍
+duits 小铜币（duit 的复数）
+dulia 圣徒崇敬
+dunch 撞；猛击
+eaved 有屋檐的
+elint 电子情报
+emyde 淡水龟
+emyds 淡水龟（emyd 的复数）
+ephas 伊法（epha 的复数）
+epode 抒情诗末段；长短句诗
+ervil 苦野豌豆
+eyras 细腰猫（eyra 的复数）
+fanga 旧时干量单位
+fanum 古罗马神庙
+feuar 封地持有人
+feyly 古怪地
+filos 千层酥皮（filo 的复数）
+fique 菲克纤维
+fiver 五镑钞票；五元钞票
+flued 有烟道的
+fluyt 荷兰货船
+frack 水力压裂
+fujis 富士樱（fuji 的复数）
+fumer 制香者；冒烟物
+fungo 击高飞球练习
+gadis 王座（gadi 的复数）
+gelee 果冻；头巾
+gelts 钱（gelt 的复数）
+gemot 集会
+gimme 必然之事；容易的事
+ginep 蜜果
+girsh 沙特辅币
+glias 神经胶质
+gliff 一瞥；惊鸿一瞥
+glowy 发光的
+gluer 涂胶的人
+graal 圣杯
+griff 新来者；提综架
+gripy 绞痛的
+gulpy 爱大口吞咽的
+gursh 沙特辅币
+gussy 打扮
+gymel 希伯来字母
+hafis 背诵古兰经者
+hafiz 背诵古兰经者
+hajis 朝觐者（haji 的复数）
+hapax 孤例词
+heils 欢呼；致敬（heil 的第三人称单数）
+heths 希伯来字母（heth 的复数）
+hissy 嘶嘶作响的
+hokku 俳句
+hoopy 破旧汽车；粗人
+hooty 呜呜叫的；极其滑稽的
+hosel 球杆颈
+howfs 常去之处（howf 的复数）
+howks 挖掘（howk 的第三人称单数）
+ictic 突然的；重读的
+ilxxx 七十九
+impis 祖鲁军团（impi 的复数）
+inbye 在屋内的；靠近房屋的
+inula 旋覆花
+isbas 木屋（isba 的复数）
+issei 第一代日本移民
+jewed 压价（冒犯用语，jew 的过去式和过去分词）
+jiber 嘲弄者
+jills 调情（jill 的第三人称单数）
+jimpy 整洁的
+jiver 跳摇摆舞的人
+jotty 草草写就的
+jubas 朱巴舞（juba 的复数）
+kalam 伊斯兰教义学
+kamik 海豹皮靴
+kaons 介子（kaon 的复数）
+kapas 树皮布（kapa 的复数）
+kaphs 希伯来字母（kaph 的复数）
+karoo 干旱台地；卡鲁灌木
+kaury 贝壳杉
+keirs 漂白槽（keir 的复数）
+kench 腌鱼槽
+kevil 签；系缆桩
+khafs 希伯来字母（khaf 的复数）
+khaph 希伯来字母
+kheda 捕象围栏
+kheth 希伯来字母
+khets 希伯来字母（khet 的复数）
+kibei 日裔美国人（在日本受教育）
+kilty 鞋舌流苏皮
+kiter 开空头支票者；风筝冲浪者
+knawe 草本植物
+konks 击打（konk 的第三人称单数）
+kophs 希伯来字母（koph 的复数）
+koppa 古希腊字母
+kwela 夸拉音乐
+kyars 椰壳纤维（kyar 的复数）
+kytes 肚子（kyte 的复数）
+laari 拉里（马尔代夫辅币）
+lalls 发音不清（lall 的第三人称单数）
+lansa 榔色果
+lears 学问；教导（lear 的复数）
+leuds 封臣（leud 的复数）
+lezzy 女同性恋者
+linky 链接的
+lowan 眼斑冢雉
+lunet 小卫星
+lurer 引诱者
+lusus 畸形
+lxxiv 七十四
+lxxvi 七十六
+lxxxi 八十一
+mabes 半圆珍珠（mabe 的复数）
+maist 最
+mashy 糊状的；高尔夫铁杆
+matai 萨摩亚酋长；新西兰罗汉松
+maxes 达到极限（max 的第三人称单数）
+mensa 平顶台地；祭台面
+meous 喵喵叫（meou 的第三人称单数）
+milia 粟粒疹（milium 的复数）
+milty 像鱼精的
+minny 鲦鱼
+mohel 割礼执行人
+mondo 禅宗问答；巨大的
+motey 满是微尘的
+mumms 演哑剧（mumm 的第三人称单数）
+navar 琐罗亚斯德教祭司
+neifs 拳头（neif 的复数）
+neuks 角落（neuk 的复数）
+niner 九；九英寸长的东西
+nizam 海德拉巴君主；土耳其士兵
+noels 圣诞颂歌（noel 的复数）
+noily 精梳短毛的
+noirs 黑色电影（noir 的复数）
+nones 午后祈祷；无宗教信仰者
+nurds 书呆子（nurd 的复数）
+nurls 滚花（nurl 的复数）
+oater 西部片
+objet 艺术品
+ochry 赭色的
+odist 颂诗作者
+odyle 自然力
+ogees 葱形饰（ogee 的复数）
+omber 西班牙纸牌游戏
+ombre 西班牙纸牌游戏；渐变色
+omers 俄梅珥（omer 的复数）
+onkos 高头饰；微粒
+oohed 发出赞叹声（ooh 的过去式和过去分词）
+oorie 寒冷的；沮丧的
+orach 滨藜
+orgic 狂欢的
+ouphs 小精灵（ouph 的复数）
+ourie 寒冷的；阴郁的
+padis 稻谷（padi 的复数）
+padle 圆鳍鱼
+paeon 四音节音步
+paiks 打击（paik 的复数）
+pareo 纱笼；围裙
+patas 赤猴
+patly 恰当地
+paxes 平安礼（pax 的复数）
+peage 通行费
+pedes 脚（pes 的复数）
+pekes 京巴狗（peke 的复数）
+pesty 讨厌的
+petti 衬裙
+petto 秘密地
+pheon 箭头纹章
+phpht 呸
+pirog 俄式馅饼
+plack 小铜币
+plena 波多黎各民间音乐
+potsy 跳房子游戏
+poyou 六带犰狳
+praos 马来快船（prao 的复数）
+pross 妓女；揩油
+puggy 像哈巴狗的；黏糊糊的
+pujah 礼拜
+pujas 礼拜（puja 的复数）
+puler 爱抱怨的人
+pungy 双桅纵帆船
+putti 小天使像（putto 的复数）
+putto 小天使像
+qophs 希伯来字母（qoph 的复数）
+quate 安静的
+qursh 沙特辅币；埃及辅币
+raias 非穆斯林臣民（raia 的复数）
+raita 酸奶酱
+rammy 争吵；打架
+readd 再加上
+rebuy 重新买回；买入筹码
+recco 侦察
+redry 再次烘干
+redub 重新命名；重新配音
+refel 驳斥
+refly 再飞
+refry 再煎；回锅炸
+rehem 重新缝边
+remet 再次相遇（remeet 的过去式和过去分词）
+renig 食言
+rerig 重新装配索具
+resee 再看
+resod 重铺草皮
+retag 重新标记
+rewax 重新打蜡
+rewed 再婚
+roset 红色颜料；松香
+rotos 轮转凹版（roto 的复数）
+rubus 悬钩子属
+sades 希伯来字母（sade 的复数）
+sadhe 希伯来字母
+sadis 希伯来字母（sadi 的复数）
+sajou 卷尾猴
+samek 希伯来字母
+saugh 小溪；柳树
+schav 酸模汤
+schul 犹太会堂
+scudo 斯库多
+segni 反复记号（segno 的复数）
+seidh 北欧巫术
+seidr 北欧巫术
+sepic 深褐色的
+sewar 骑兵
+sharn 牛粪
+shart 放屁带屎
+sheal 牧人小屋；豆荚
+shoyu 酱油
+shuln 犹太会堂（shul 的复数）
+shuls 犹太会堂（shul 的复数）
+sigeh 临时婚姻
+simal 木棉
+sinhs 双曲正弦（sinh 的复数）
+sissu 印度黄檀
+siver 慢炖
+skald 吟唱诗人
+skats 斯卡特牌戏（skat 的复数）
+skimo 滑雪登山
+slipe 雪橇滑板
+slojd 手工艺训练
+snool 懦夫；屈从
+softa 伊斯兰学生；狂热信徒
+sokha 俄式木犁
+solfa 唱名法
+sooey 唤猪声
+sophs 二年级学生（soph 的复数）
+sords 野鸭群（sord 的复数）
+sorel 三岁雄鹿；红褐色
+sotol 锯齿龙舌兰；索托酒
+spale 木片
+sprug 家麻雀
+sruti 吠陀经
+stane 石头
+stets 保留原文（stet 的第三人称单数）
+subah 省；总督
+suers 求婚者（suer 的复数）
+sweer 沉重的；懒惰的
+taces 腿甲（tace 的复数）
+tacet 休止
+tajes 高帽（taj 的复数）
+tarty 有点酸的；轻佻的
+tauon 陶子
+teiid 美洲蜥蜴
+telco 电信公司
+tepas 替哌（tepa 的复数）
+teths 希伯来字母（teth 的复数）
+teuch 坚韧的；固执的
+teugh 坚韧的；固执的
+thack 用茅草盖屋顶；重击
+tipis 圆锥形帐篷（tipi 的复数）
+tophe 石灰华
+tophs 石灰华（toph 的复数）
+tores 圆凸线脚（tore 的复数）
+toupe 假发
+troak 物物交换
+trock 桌上槌球
+troke 物物交换
+trooz 短裤
+tsade 希伯来字母
+tsadi 希伯来字母
+tsine 爪哇野牛
+tsuba 刀镡
+tupek 兽皮帐篷
+tupik 兽皮帐篷
+tweep 啁啾声；推特用户
+twink 闪烁；啁啾
+twiny 缠绕的；像细绳的
+twixt 在……之间
+tyned 失去（tyne 的过去式和过去分词）
+ulpan 希伯来语学校
+uncoy 不害羞的
+ungot 未获得的
+unjam 疏通
+unlax 放松
+unled 无人领导的
+unsee 忘掉所见
+untag 去掉标签
+unwon 未赢得的
+updry 干涸
+ureic 尿素的
+vexer 惹人烦恼的人
+vills 村镇（vill 的复数）
+vroom 轰鸣声
+wadge 厚面包片
+wamus 针织外套
+wasts 荒地（wast 的复数）
+watap 云杉根线
+wauks 缩绒（wauk 的第三人称单数）
+wecht 簸箕；簸谷
+weets 知道（weet 的第三人称单数）
+whaup 白腰杓鹬
+whump 砰的一声；重击
+wimpy 懦弱的
+wists 知道（wist 的第三人称单数）
+wyted 责备（wyte 的过去式和过去分词）
+wytes 责备（wyte 的第三人称单数）
+xciii 九十三
+xcvii 九十七
+xenic 含杂菌的
+xviii 十八
+xxxiv 三十四
+yechy 恶心的
+yerks 猛拉（yerk 的第三人称单数）
+yetts 大门（yett 的复数）
+yeuks 痒（yeuk 的复数）
+yeuky 发痒的
+yodhs 希伯来字母（yodh 的复数）
+yoghs 古英语字母（yogh 的复数）
+yonic 女阴形的
+yourn 你的
+yowes 母羊（yowe 的复数）
+yugas 时代；纪元（yuga 的复数）
+zappy 活泼的
+zeros 零；零点（zero 的复数）
+zitis 管状通心粉（ziti 的复数）
+zizit 犹太流苏
+zoeal 溞状幼体的
+zowie 哇
